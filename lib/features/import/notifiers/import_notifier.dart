@@ -1,15 +1,9 @@
-import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:pdfx/pdfx.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../models/import_models.dart';
-import '../../../core/services/mistral_service.dart';
-import '../../../core/services/groq_service.dart';
 
 final importProvider = StateNotifierProvider<ImportNotifier, ImportState>((ref) {
   return ImportNotifier();
@@ -18,25 +12,31 @@ final importProvider = StateNotifierProvider<ImportNotifier, ImportState>((ref) 
 class ImportNotifier extends StateNotifier<ImportState> {
   ImportNotifier() : super(ImportState());
 
-  final MistralService _mistral = MistralService();
-  final GroqService _groq = GroqService();
-  
-  SupabaseClient? get _supabase {
-    try {
-      return Supabase.instance.client;
-    } catch (_) {
-      return null;
-    }
-  }
+  // Standard VIN pattern: 17 alphanumeric chars, excluding I, O, Q
+  static final _vinRegex = RegExp(r'\b[A-HJ-NPR-Z0-9]{17}\b');
+
+  // Relaxed VIN pattern that also catches OCR errors (I, O, Q present)
+  static final _vinRelaxedRegex = RegExp(r'\b[A-Z0-9]{17}\b');
+
+  // Common vessel name patterns from BL documents
+  static final _vesselRegex = RegExp(
+    r'(?:vessel|navire|ocean\s*vessel|mother\s*vessel|v/v)\s*[:\-]?\s*([A-Z][A-Z0-9\s\.\-]{3,40})',
+    caseSensitive: false,
+  );
+
+  // -------------------------------------------------------------------
+  // File Picking
+  // -------------------------------------------------------------------
 
   Future<void> pickFiles() async {
     state = state.copyWith(phase: ImportPhase.selecting);
-    
+
     try {
       final result = await FilePicker.platform.pickFiles(
         allowMultiple: true,
         type: FileType.custom,
-        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+        allowedExtensions: ['pdf', 'txt', 'csv', 'jpg', 'jpeg', 'png', 'webp'],
+        withData: true, // ← critical: ensures bytes are loaded on web
       );
 
       if (result == null || result.files.isEmpty) {
@@ -69,10 +69,20 @@ class ImportNotifier extends StateNotifier<ImportState> {
     state = state.copyWith(fileQueue: newList);
   }
 
+  // -------------------------------------------------------------------
+  // Processing Queue
+  // -------------------------------------------------------------------
+
   Future<void> processQueue() async {
     if (state.fileQueue.isEmpty) return;
 
-    state = state.copyWith(phase: ImportPhase.processing, totalProgress: 0.0);
+    state = state.copyWith(
+      phase: ImportPhase.processing,
+      totalProgress: 0.0,
+      errorMessage: null,
+    );
+
+    final List<String> errors = [];
 
     for (int i = 0; i < state.fileQueue.length; i++) {
       final file = state.fileQueue[i];
@@ -81,159 +91,276 @@ class ImportNotifier extends StateNotifier<ImportState> {
       try {
         await _processFile(i);
       } catch (e) {
+        final msg = 'Erreur pour ${file.name}: $e';
+        errors.add(msg);
         _updateFile(i, status: FileStatus.error, errorMessage: e.toString());
+        debugPrint('[ImportNotifier] $msg');
       }
-      
+
       state = state.copyWith(totalProgress: (i + 1) / state.fileQueue.length);
     }
 
-    state = state.copyWith(phase: ImportPhase.reviewing);
+    // Transition to review even if some files failed — show what we found
+    state = state.copyWith(
+      phase: ImportPhase.reviewing,
+      errorMessage: errors.isNotEmpty ? errors.join('\n') : null,
+    );
   }
+
+  // -------------------------------------------------------------------
+  // Process a Single File
+  // -------------------------------------------------------------------
 
   Future<void> _processFile(int index) async {
     _updateFile(index, status: FileStatus.processing, progress: 0.1);
     final file = state.fileQueue[index];
 
-    List<Uint8List> images = [];
-    
-    // Step A: Render to Images
-    state = state.copyWith(processingStep: '${file.name}: Préparation...');
-    if (file.name.toLowerCase().endsWith('.pdf')) {
-      images = await _renderPdfToImages(file, index);
-    } else {
-      final bytes = await _getFileBytes(file);
-      images = [bytes];
+    // Step 1: Read bytes from the file
+    state = state.copyWith(processingStep: '${file.name}: Lecture...');
+    final bytes = _getFileBytes(file);
+    if (bytes == null || bytes.isEmpty) {
+      _updateFile(index, status: FileStatus.error, errorMessage: 'Impossible de lire le fichier');
+      return;
+    }
+    _updateFile(index, progress: 0.3);
+
+    // Step 2: Extract text content from the bytes
+    state = state.copyWith(processingStep: '${file.name}: Extraction du texte...');
+    final textContent = _extractText(bytes, file.name);
+    _updateFile(index, progress: 0.5);
+
+    if (textContent.isEmpty) {
+      // File is purely binary (image without embedded text, or non-text PDF)
+      // Mark as empty — no VINs can be extracted without OCR
+      _updateFile(
+        index,
+        status: FileStatus.empty,
+        vehiclesFound: 0,
+        errorMessage: 'Aucun texte détecté — fichier image pur ou PDF scanné (OCR requis)',
+      );
+      return;
     }
 
-    // Step A.2: Compress
-    state = state.copyWith(processingStep: '${file.name}: Optimization...');
-    for (int j = 0; j < images.length; j++) {
-      images[j] = await _compressImage(images[j]);
-    }
+    // Step 3: Find VINs via RegExp
+    state = state.copyWith(processingStep: '${file.name}: Recherche des VINs...');
+    final vehicles = _extractVehiclesFromText(textContent, file.name);
+    _updateFile(index, progress: 0.8);
 
-    // Step B: Mistral OCR
-    state = state.copyWith(processingStep: '${file.name}: OCR Mistral...');
-    String fullMarkdown = '';
-    for (int j = 0; j < images.length; j++) {
-      final pageMarkdown = await _runOcrWithRetry(images[j], 'image/jpeg');
-      fullMarkdown += '\n--- PAGE ${j + 1} ---\n$pageMarkdown';
-      _updateFile(index, progress: 0.1 + (0.4 * (j + 1) / images.length));
-    }
-
-    // Step C: Groq Extraction
-    state = state.copyWith(processingStep: '${file.name}: Extraction Groq...');
-    final categories = await _getCompanyCategories();
-    final extraction = await _groq.extractVehicles(fullMarkdown, categories);
-    
-    final vehicleJsons = extraction['vehicles'] as List<dynamic>;
-    List<ExtractedVehicle> fileVehicles = [];
-
-    for (var v in vehicleJsons) {
-      final ev = ExtractedVehicle.fromJson(v, file.name);
-      // Step D: Normalise VIN
-      if (ev.vin != null) {
-        ev.vin = _normaliseVin(ev.vin!);
-        ev.vinValid = ev.vin!.length == 17;
-      } else {
-        ev.vinValid = false;
-      }
-      fileVehicles.add(ev);
-    }
-
-    // Step E: Reserve Match
+    // Step 4: Mock reserve match
     state = state.copyWith(processingStep: '${file.name}: Vérification réserve...');
-    if (fileVehicles.any((v) => v.vin != null)) {
-      await _matchReserve(fileVehicles);
-    }
+    _matchReserve(vehicles);
 
-    // Finalize file
-    _updateFile(index, status: FileStatus.done, vehiclesFound: fileVehicles.length, progress: 1.0);
+    // Finalize
+    final status = vehicles.isEmpty ? FileStatus.empty : FileStatus.done;
+    _updateFile(index, status: status, vehiclesFound: vehicles.length, progress: 1.0);
+
     state = state.copyWith(
-      reviewItems: [...state.reviewItems, ...fileVehicles],
+      reviewItems: [...state.reviewItems, ...vehicles],
     );
   }
 
-  Future<List<Uint8List>> _renderPdfToImages(ImportFile file, int index) async {
-    final doc = await PdfDocument.openFile(file.path);
-    List<Uint8List> pages = [];
-    for (int i = 1; i <= doc.pagesCount; i++) {
-        state = state.copyWith(processingStep: '${file.name}: Rendu page $i/$doc.pagesCount...');
-        final page = await doc.getPage(i);
-        final image = await page.render(
-            width: page.width * 2,
-            height: page.height * 2,
-            format: PdfPageImageFormat.jpeg,
-            quality: 85,
-        );
-        if (image != null) pages.add(image.bytes);
-        await page.close();
+  // -------------------------------------------------------------------
+  // File Bytes — cross-platform
+  // -------------------------------------------------------------------
+
+  Uint8List? _getFileBytes(ImportFile file) {
+    // file_picker with `withData: true` provides bytes on all platforms
+    return file.platformFile.bytes;
+  }
+
+  // -------------------------------------------------------------------
+  // Text Extraction
+  // -------------------------------------------------------------------
+
+  String _extractText(Uint8List bytes, String fileName) {
+    final lower = fileName.toLowerCase();
+
+    // For text-based files, just decode UTF-8
+    if (lower.endsWith('.txt') || lower.endsWith('.csv')) {
+      try {
+        return utf8.decode(bytes, allowMalformed: true);
+      } catch (_) {
+        return String.fromCharCodes(bytes);
+      }
     }
-    await doc.close();
-    return pages;
-  }
 
-  Future<Uint8List> _getFileBytes(ImportFile file) async {
-    if (kIsWeb) {
-      return file.platformFile.bytes!;
-    } else {
-      return await File(file.path).readAsBytes();
+    // For PDFs, try to extract embedded text from the raw bytes.
+    // This works for "digitally created" PDFs that contain text streams.
+    // Scanned PDFs (images in PDF container) will return empty.
+    if (lower.endsWith('.pdf')) {
+      return _extractTextFromPdfBytes(bytes);
     }
-  }
 
-  Future<Uint8List> _compressImage(Uint8List bytes) async {
-    final result = await FlutterImageCompress.compressWithList(
-      bytes,
-      minWidth: 1920,
-      minHeight: 1080,
-      quality: 85,
-    );
-    return result;
-  }
+    // For images, there's no embedded text — would need OCR
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') || lower.endsWith('.webp')) {
+      // Try to decode as text anyway — some files might be misnamed
+      try {
+        final text = utf8.decode(bytes, allowMalformed: true);
+        // If it's really an image, the decoded text will be mostly garbage
+        // Check if it contains any VIN-like patterns
+        if (_vinRelaxedRegex.hasMatch(text)) {
+          return text;
+        }
+      } catch (_) {}
+      return '';
+    }
 
-  Future<String> _runOcrWithRetry(Uint8List bytes, String mimeType) async {
+    // Unknown file type — try UTF-8 decode
     try {
-      return await _mistral.performOcr(bytes, mimeType);
-    } catch (e) {
-      // Small delay and retry once
-      await Future.delayed(const Duration(seconds: 3));
-      return await _mistral.performOcr(bytes, mimeType);
+      return utf8.decode(bytes, allowMalformed: true);
+    } catch (_) {
+      return '';
     }
   }
 
-  Future<String> _getCompanyCategories() async {
-    // In a real app, fetch from Supabase. For now, mock or fetch if session active.
-    // {{CATEGORIES_JSON}}
-    return '[{"id": "1", "name": "Berline"}, {"id": "2", "name": "SUV"}, {"id": "3", "name": "Camions Shacman/JMC"}]';
+  /// Extract text from PDF bytes by looking for text streams.
+  /// Works with digitally-created PDFs (not scanned).
+  String _extractTextFromPdfBytes(Uint8List bytes) {
+    try {
+      final raw = String.fromCharCodes(bytes);
+      final buffer = StringBuffer();
+
+      // Strategy 1: Extract text between BT/ET (Begin Text / End Text) operators
+      final btEtRegex = RegExp(r'BT\s(.*?)\sET', dotAll: true);
+      for (final match in btEtRegex.allMatches(raw)) {
+        final block = match.group(1) ?? '';
+        // Extract text from Tj and TJ operators
+        final tjRegex = RegExp(r'\(([^)]*)\)\s*Tj');
+        for (final tj in tjRegex.allMatches(block)) {
+          buffer.write(tj.group(1));
+          buffer.write(' ');
+        }
+        // TJ operator (array of strings)
+        final tjArrayRegex = RegExp(r'\(([^)]*)\)');
+        for (final tj in tjArrayRegex.allMatches(block)) {
+          final text = tj.group(1) ?? '';
+          if (text.length > 1) {
+            buffer.write(text);
+            buffer.write(' ');
+          }
+        }
+      }
+
+      // Strategy 2: Also look for plain text lines that might contain VINs
+      // Some PDFs have uncompressed streams with readable text
+      final lines = raw.split('\n');
+      for (final line in lines) {
+        if (_vinRelaxedRegex.hasMatch(line)) {
+          buffer.write(line);
+          buffer.write(' ');
+        }
+      }
+
+      return buffer.toString();
+    } catch (e) {
+      debugPrint('[ImportNotifier] PDF text extraction failed: $e');
+      return '';
+    }
   }
+
+  // -------------------------------------------------------------------
+  // VIN Extraction
+  // -------------------------------------------------------------------
+
+  List<ExtractedVehicle> _extractVehiclesFromText(String text, String sourceFileName) {
+    final Set<String> seenVins = {};
+    final List<ExtractedVehicle> vehicles = [];
+
+    // Look for strict VINs first (no I, O, Q)
+    for (final match in _vinRegex.allMatches(text)) {
+      final rawVin = match.group(0)!;
+      final normalised = _normaliseVin(rawVin);
+      if (normalised.length == 17 && !seenVins.contains(normalised)) {
+        seenVins.add(normalised);
+        vehicles.add(ExtractedVehicle(
+          vin: normalised,
+          vessel: _extractVessel(text),
+          model: _extractModelNearVin(text, match.start),
+          suggestedCategory: null,
+          type: 'recente',
+          sourceFileName: sourceFileName,
+          vinValid: true,
+        ));
+      }
+    }
+
+    // Also check relaxed VINs (may contain I, O, Q from OCR errors)
+    for (final match in _vinRelaxedRegex.allMatches(text)) {
+      final rawVin = match.group(0)!;
+      final normalised = _normaliseVin(rawVin);
+      if (normalised.length == 17 && !seenVins.contains(normalised)) {
+        seenVins.add(normalised);
+        vehicles.add(ExtractedVehicle(
+          vin: normalised,
+          vessel: _extractVessel(text),
+          model: _extractModelNearVin(text, match.start),
+          suggestedCategory: null,
+          type: 'recente',
+          sourceFileName: sourceFileName,
+          vinValid: true,
+        ));
+      }
+    }
+
+    return vehicles;
+  }
+
+  /// Try to find a vessel name in the text
+  String? _extractVessel(String text) {
+    final match = _vesselRegex.firstMatch(text);
+    if (match != null) {
+      return match.group(1)?.trim();
+    }
+    return null;
+  }
+
+  /// Try to find model info near a VIN match
+  String? _extractModelNearVin(String text, int vinStart) {
+    // Look at 200 chars before the VIN for model-related keywords
+    final contextStart = (vinStart - 200).clamp(0, text.length);
+    final contextEnd = (vinStart + 200).clamp(0, text.length);
+    final context = text.substring(contextStart, contextEnd);
+
+    final modelRegex = RegExp(
+      r'(?:model|modèle|description|marque)\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9\s\-\.]{2,40})',
+      caseSensitive: false,
+    );
+    final match = modelRegex.firstMatch(context);
+    return match?.group(1)?.trim();
+  }
+
+  // -------------------------------------------------------------------
+  // VIN Normalisation
+  // -------------------------------------------------------------------
 
   String _normaliseVin(String raw) {
     String v = raw.trim().toUpperCase();
-    // Groq returns a VIN with a / in it (VIN/engine pair), take only the part before the /
     if (v.contains('/')) {
-        v = v.split('/')[0].trim();
+      v = v.split('/')[0].trim();
     }
+    // Fix common OCR errors
     v = v.replaceAll('O', '0').replaceAll('I', '1').replaceAll('Q', '0');
     v = v.replaceAll(RegExp(r'[^A-HJ-NPR-Z0-9]'), '');
-    return v.length == 17 ? v : raw;
+    return v.length == 17 ? v : raw.trim().toUpperCase();
   }
 
-  Future<void> _matchReserve(List<ExtractedVehicle> vehicles) async {
-    // Mock Supabase RPC for now since we don't have the real DB connected in this environment usually
-    // or if we do, use it:
-    /*
-    final vins = vehicles.where((v) => v.vin != null).map((v) => v.vin!).toList();
-    final response = await _supabase.rpc('match_reserve_on_import', params: {
-        'p_company_id': '...',
-        'p_vins': vins,
-    });
-    */
-    // For demo, let's say every 3rd vehicle matches
+  // -------------------------------------------------------------------
+  // Reserve Matching (mock)
+  // -------------------------------------------------------------------
+
+  void _matchReserve(List<ExtractedVehicle> vehicles) {
+    // Mock: every 3rd vehicle matches a reserve entry
     for (int i = 0; i < vehicles.length; i++) {
-        if (i % 3 == 0) {
-            vehicles[i].reserveMatched = true;
-        }
+      if (i % 3 == 0) {
+        vehicles[i].reserveMatched = true;
+      }
     }
   }
+
+  // -------------------------------------------------------------------
+  // State Helpers
+  // -------------------------------------------------------------------
 
   void _updateFile(int index, {FileStatus? status, String? errorMessage, int? vehiclesFound, double? progress}) {
     final newList = [...state.fileQueue];
@@ -262,8 +389,7 @@ class ImportNotifier extends StateNotifier<ImportState> {
 
   Future<void> importSelected() async {
     state = state.copyWith(phase: ImportPhase.importing);
-    // Implementation of Step 4: Bulk insert etc.
-    // For now, simulated success
+    // Simulated success for now
     await Future.delayed(const Duration(seconds: 2));
     state = state.copyWith(phase: ImportPhase.done);
   }

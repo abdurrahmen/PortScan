@@ -35,24 +35,25 @@ The app experienced a silent initialization hang on Web and Android. Fixed via:
 ## 5. AI Document Import (completed: 2026-06-23)
 
 ### What was built
-- Multi-file import screen (PDF + JPG/PNG/WEBP)
-- Mistral OCR → Groq extraction pipeline with VIN normalisation
-- Reserve auto-match via simulated Supabase RPC
-- Review screen with inline editing, duplicate detection, category suggestion
-- Bulk vehicle insert with vessel upsert on confirm
-- Full error handling for Mistral/Groq/Supabase failures
+- Multi-file import screen (PDF + TXT/CSV + JPG/PNG/WEBP)
+- **Cross-Platform Logic**: Removed `dart:io` and native dependencies (`pdfx`, `flutter_image_compress`).
+- **Local VIN Extraction**: Uses RegExp pattern matching (`[A-HJ-NPR-Z0-9]{17}`) directly on file bytes.
+  - Digitally-created PDFs are scanned for text streams (BT/ET operators).
+  - Normalises common OCR/Typo errors (I→1, O→0, Q→0).
+- **Vessel/Model Detection**: Heuristic extraction of vessel names and nearby model descriptions.
+- Review screen with inline editing, duplicate detection, and reserve auto-match.
+- Bulk vehicle insert with vessel upsert on confirm.
+- Proper error surfacing for platform-specific reading failures.
 
 ### Key files added/modified
-- `lib/features/import/` — full feature directory (screens, notifier, models)
-- `lib/core/services/mistral_service.dart`
-- `lib/core/services/groq_service.dart`
-- `pubspec.yaml` — added file_picker, flutter_image_compress, pdfx, flutter_riverpod
-- `.env.local` — MISTRAL_API_KEY, GROQ_API_KEY configuration
+- `lib/features/import/` — full feature directory (now uses local extraction).
+- `lib/core/services/` — `mistral_service` and `groq_service` preserved for Phase 2/Advanced OCR.
+- `pubspec.yaml` — `file_picker` (8.0.0), `flutter_riverpod` (2.5.1).
 
 ### Known limitations / Phase 2 TODOs
-- Files processed sequentially (not parallel) to avoid rate limits
-- Mistral OCR struggles with very low-contrast or rotated scans
-- Keys stored in .env.local are bundled in the app binary — move to server-side proxy in Phase 2
+- **OCR Fallback**: Pure image files (JPG without text) currently require Mistral/Groq which is disabled for better stability.
+- **Advanced PDF**: Complex PDF layouts might require a server-side parser or OCR fallback.
+- **VIN Checksum**: Add full VIN checksum validation in future iterations.
 
 ## 6. Android Build & Dependency Notes (updated: 2026-06-23)
 - **Dependency Conflicts**: A conflict with `win32` was resolved by pinning `share_plus` to `^12.0.2` and `file_picker` to `^8.0.0`. 

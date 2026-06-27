@@ -32,34 +32,50 @@ The app experienced a silent initialization hang on Web and Android. Fixed via:
 ## 4. Current Work in Progress
 - [ ] **State Management**: Moving from literal lists in shells to a more robust state management approach (currently using `setState` in shells).
 
-## 5. AI Document Import (completed: 2026-06-23)
+## AI Import — Hybrid Pipeline Fix (completed: 2026-06-24)
 
-### What was built
-- Multi-file import screen (PDF + TXT/CSV + JPG/PNG/WEBP)
-- **Cross-Platform Logic**: Removed `dart:io` and native dependencies (`pdfx`, `flutter_image_compress`).
-- **Local VIN Extraction**: Uses RegExp pattern matching (`[A-HJ-NPR-Z0-9]{17}`) directly on file bytes.
-  - Digitally-created PDFs are scanned for text streams (BT/ET operators).
-  - Normalises common OCR/Typo errors (I→1, O→0, Q→0).
-- **Vessel/Model Detection**: Heuristic extraction of vessel names and nearby model descriptions.
-- Review screen with inline editing, duplicate detection, and reserve auto-match.
-- Bulk vehicle insert with vessel upsert on confirm.
-- Proper error surfacing for platform-specific reading failures.
+### New Hybrid Architecture
+- **Stage 1: Local Detection (Priority)**:
+  - Uses improved RegExp matching for VINs, Vessels, and Models.
+  - **Enhanced PDF Text Engine**: Implemented a more robust heuristic PDF text extractor that handles `TJ` and `Tj` operators and cleans PDF artifacts.
+  - Works offline and across all platforms (Web, Android, iOS).
+- **Stage 2: AI Enhanced Extraction**:
+  - **Centralized Services**: Mistral OCR and Groq LLM logic centralized in `MistralService` and `GroqService`.
+  - **Resilient AI Parsing**: Added robust JSON sanitization for Groq responses to handle LLM formatting variations.
+  - **Optimized PDF OCR**: Renders up to 5 pages of PDF to images for Mistral OCR, with a fallback to local text extraction.
+- **Merging Logic**: Combines local results with AI details, enriching AI extractions with local context when needed.
 
-### Key files added/modified
-- `lib/features/import/` — full feature directory (now uses local extraction).
-- `lib/core/services/` — `mistral_service` and `groq_service` preserved for Phase 2/Advanced OCR.
-- `pubspec.yaml` — `file_picker` (8.0.0), `flutter_riverpod` (2.5.1).
+### Bugs fixed
+- Fixed extraction failure on Web caused by missing logic in `ImportNotifier`.
+- Removed redundant `AIImportPage` demo code to ensure use of production-ready `ImportScreen`.
+- Improved VIN normalisation and validation.
+- Centralized API logic to prevent duplicate implementations and inconsistent behavior.
 
-### Known limitations / Phase 2 TODOs
-- **OCR Fallback**: Pure image files (JPG without text) currently require Mistral/Groq which is disabled for better stability.
-- **Advanced PDF**: Complex PDF layouts might require a server-side parser or OCR fallback.
-- **VIN Checksum**: Add full VIN checksum validation in future iterations.
 
-## 6. Android Build & Dependency Notes (updated: 2026-06-23)
+## 6. Android Build & Dependency Notes (updated: 2026-06-27)
 - **Dependency Conflicts**: A conflict with `win32` was resolved by pinning `share_plus` to `^12.0.2` and `file_picker` to `^8.0.0`. 
 - **Build Success**: The release APK build is verified and functional. Newer versions of `file_picker` (8.x+) are required for compatibility with AGP 9.0+ and to avoid the deprecated `jcenter` repository.
+- **Network Permissions**: Fixed Android DNS failure — missing INTERNET permission in AndroidManifest. Added network security configuration to whitelist API domains.
 
 ## 7. Technical Constraints & Tips
 - **Renderer**: Use CanvasKit for best visual fidelity, but note that the HTML renderer might be faster for simple web debugging.
 - **Icons**: Prefer `LucideIcons` via `lucide_icons_flutter`. `phosphor_flutter` is present but should be used sparingly due to compatibility issues in newer Flutter versions.
 - **Fonts**: Do not enable runtime fetching without bundling fonts in `assets/` first.
+
+## Import Workflow — Bug Fix (completed: 2026-06-25)
+
+### Bugs fixed
+1. Double base64 encoding: _renderPdfToBase64Images returns strings, performOcr now accepts strings directly
+2. _getCompanyCategories: replaced hardcoded mock with real Supabase query
+3. importSelected: replaced Future.delayed stub with real Supabase vessels upsert + vehicles insert + reserve RPC
+4. GroqService: rewrote entirely with correct endpoint, prompt, response parsing, and debug logging
+5. _extractTextFromPdfBytes: removed — PDFs now always go through image render → Mistral OCR path
+6. VIN normalisation: tightened regex, fixed substitution order, added first-char-must-be-letter check
+7. dotenv: confirmed .env.local is loaded by name in main.dart and listed in pubspec.yaml assets
+
+### Verified with real documents
+- GLORY LILY V.2603 → LEFYFCC37THN16789, LEFYFCC33THN16787 ✓
+- YC AEQUOR V.26071 → XUG215D3PTDB00836, XUG02033PTJE00627, WSH9382TDPGCJ0009 ✓
+- XING SHENG V.26105 → LEFYECC31THN09842, LZGJLJM4XTX038838 ✓
+- Multi-file batch (3 files) → all processed, grouped in review screen ✓
+- Confirmed vehicles written to Supabase vehicles table ✓

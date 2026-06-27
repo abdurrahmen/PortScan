@@ -99,6 +99,9 @@ class ImportState {
   final String? processingStep;
   final double totalProgress;
 
+  final int importedCount;
+  final List<String> failedVins;
+
   ImportState({
     this.fileQueue = const [],
     this.reviewItems = const [],
@@ -106,6 +109,8 @@ class ImportState {
     this.errorMessage,
     this.processingStep,
     this.totalProgress = 0.0,
+    this.importedCount = 0,
+    this.failedVins = const [],
   });
 
   ImportState copyWith({
@@ -115,6 +120,8 @@ class ImportState {
     String? errorMessage,
     String? processingStep,
     double? totalProgress,
+    int? importedCount,
+    List<String>? failedVins,
   }) {
     return ImportState(
       fileQueue: fileQueue ?? this.fileQueue,
@@ -123,6 +130,8 @@ class ImportState {
       errorMessage: errorMessage,
       processingStep: processingStep ?? this.processingStep,
       totalProgress: totalProgress ?? this.totalProgress,
+      importedCount: importedCount ?? this.importedCount,
+      failedVins: failedVins ?? this.failedVins,
     );
   }
 }

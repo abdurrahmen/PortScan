@@ -10,13 +10,12 @@ class MistralService {
 
   String get _apiKey => apiKey ?? dotenv.env['MISTRAL_API_KEY'] ?? '';
 
-  Future<String> performOcr(Uint8List imageBytes, String mimeType) async {
-    if (_apiKey.isEmpty) {
-      throw Exception('Mistral API Key is missing. Please check your settings.');
-    }
-
-    final base64Image = base64Encode(imageBytes);
+  Future<String> performOcr(String base64Image, String mimeType) async {
     final url = Uri.parse('https://api.mistral.ai/v1/ocr');
+
+    if (kDebugMode) {
+      debugPrint('Mistral OCR: Sending request ($mimeType)');
+    }
 
     final response = await http.post(
       url,
@@ -31,18 +30,21 @@ class MistralService {
           "image_url": "data:$mimeType;base64,$base64Image"
         }
       }),
-    ).timeout(const Duration(seconds: 60));
+    ).timeout(const Duration(seconds: 90));
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
-      final pages = data['pages'] as List<dynamic>;
-      return pages.map((p) => p['markdown'] ?? p['text'] ?? p['content'] ?? '').join('\n');
+      if (data['pages'] != null) {
+        final pages = data['pages'] as List<dynamic>;
+        return pages.map((p) => p['markdown'] ?? p['text'] ?? p['content'] ?? '').join('\n---\n');
+      }
+      return data['text']?.toString() ?? '';
     } else if (response.statusCode == 401) {
-      throw Exception('Clé Mistral invalide — vérifiez dans Paramètres');
+      throw Exception('Clé Mistral invalide.');
     } else if (response.statusCode == 429) {
-      throw Exception('Limite Mistral atteinte — réessayez dans quelques secondes');
+      throw Exception('Limite Mistral atteinte.');
     } else {
-      throw Exception('Erreur OCR (${response.statusCode}): ${response.body}');
+      throw Exception('Erreur OCR (${response.statusCode})');
     }
   }
 }

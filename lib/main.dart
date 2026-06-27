@@ -20,6 +20,12 @@ void main() async {
   // Load environment variables
   try {
     await dotenv.load(fileName: ".env.local");
+    if (kDebugMode) {
+      final mistralKey = dotenv.env['MISTRAL_API_KEY'] ?? '';
+      final groqKey = dotenv.env['GROQ_API_KEY'] ?? '';
+      debugPrint('[ENV] Mistral key: ${mistralKey.isEmpty ? "MISSING" : mistralKey.substring(0, 8) + "..."}');
+      debugPrint('[ENV] Groq key: ${groqKey.isEmpty ? "MISSING" : groqKey.substring(0, 8) + "..."}');
+    }
   } catch (e) {
     if (kDebugMode) {
       debugPrint('Warning: Could not load .env.local: $e');

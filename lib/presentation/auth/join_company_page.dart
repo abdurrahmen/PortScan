@@ -1,24 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:toastification/toastification.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_button.dart';
 import '../../core/widgets/ps_card.dart';
+import '../../core/services/session_service.dart';
 
 /// A4 — Join Company: 6-character code input.
-class JoinCompanyPage extends StatefulWidget {
+class JoinCompanyPage extends ConsumerStatefulWidget {
   const JoinCompanyPage({super.key});
 
   @override
-  State<JoinCompanyPage> createState() => _JoinCompanyPageState();
+  ConsumerState<JoinCompanyPage> createState() => _JoinCompanyPageState();
 }
 
-class _JoinCompanyPageState extends State<JoinCompanyPage> {
+class _JoinCompanyPageState extends ConsumerState<JoinCompanyPage> {
   final List<TextEditingController> _controllers =
       List.generate(6, (_) => TextEditingController());
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -28,6 +33,46 @@ class _JoinCompanyPageState extends State<JoinCompanyPage> {
   }
 
   String get _code => _controllers.map((c) => c.text).join();
+
+  Future<void> _joinCompany() async {
+    final code = _code;
+    if (code.length < 6) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      final supabase = Supabase.instance.client;
+      final response = await supabase
+          .from('companies')
+          .select('id, name')
+          .eq('join_code', code)
+          .maybeSingle();
+
+      if (response == null) {
+        throw AppException('Code d\'entreprise invalide. Veuillez réessayer.');
+      }
+
+      final companyId = response['id'] as String;
+
+      await ref.read(sessionProvider.notifier).updateCompanyIdOnly(companyId, code);
+
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed('/select-profile');
+
+    } catch (e) {
+      toastification.show(
+        context: context,
+        title: const Text('Code invalide'),
+        description: Text(e is AppException ? e.message : 'Une erreur s\'est produite. Vérifiez votre réseau.'),
+        type: ToastificationType.error,
+        autoCloseDuration: const Duration(seconds: 4),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +110,7 @@ class _JoinCompanyPageState extends State<JoinCompanyPage> {
                         child: TextField(
                           controller: _controllers[i],
                           focusNode: _focusNodes[i],
+                          enabled: !_isLoading,
                           textAlign: TextAlign.center,
                           maxLength: 1,
                           textCapitalization: TextCapitalization.characters,
@@ -107,9 +153,8 @@ class _JoinCompanyPageState extends State<JoinCompanyPage> {
                   const SizedBox(height: AppSpacing.xxl),
                   PSButton(
                     label: 'Continuer',
-                    onPressed: () {
-                      Navigator.of(context).pushReplacementNamed('/select-profile');
-                    },
+                    isLoading: _isLoading,
+                    onPressed: _joinCompany,
                     isFullWidth: true,
                     isEnabled: _code.length == 6,
                   ),

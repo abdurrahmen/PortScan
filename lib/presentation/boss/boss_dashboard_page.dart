@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -9,19 +10,31 @@ import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_button.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_chip.dart';
-import '../../core/widgets/ps_vin_display.dart';
-import '../../data/mock_data.dart';
+import '../../core/widgets/ps_vin_chip.dart';
+import '../../core/widgets/vehicle_detail_sheet.dart';
+import '../../core/widgets/add_vessel_sheet.dart';
+import '../../data/models.dart';
+import '../../data/repositories/vessel_repository.dart';
+import '../../data/repositories/vehicle_repository.dart';
+import '../../data/repositories/inspection_repository.dart';
+import '../../data/repositories/member_repository.dart';
+import '../../data/repositories/category_repository.dart';
 import 'la_reserve_page.dart';
 import '../../features/import/screens/import_screen.dart';
 
-class BossDashboardPage extends StatelessWidget {
+class BossDashboardPage extends ConsumerWidget {
   const BossDashboardPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final width = MediaQuery.of(context).size.width;
     final isDesktop = width > AppSpacing.breakpointTablet;
     final isMobile = width < AppSpacing.breakpointMobile;
+
+    final vehiclesAsync = ref.watch(vehiclesStreamProvider);
+    final vesselsAsync = ref.watch(vesselsStreamProvider);
+    final inspectionsAsync = ref.watch(inspectionsStreamProvider);
+    final membersAsync = ref.watch(membersProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -40,40 +53,79 @@ class BossDashboardPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Row 1: KPIs
-            LayoutBuilder(builder: (context, constraints) {
-              final cols = isDesktop ? 4 : (isMobile ? 1 : 2);
-              final ratio = isMobile ? 2.5 : 1.3;
-              return GridView.count(
-                crossAxisCount: cols,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: AppSpacing.base,
-                crossAxisSpacing: AppSpacing.base,
-                childAspectRatio: ratio,
-                children: [
-                  const KPICard(value: 86, label: 'Véhicules trouvés', ringValue: 0.86, suffix: '/100'),
-                  const KPICard(value: 14, label: 'En attente', trend: '-2% vs hier'),
-                  const KPICard(value: 20, label: 'Véhicules anciens', showLinearProgress: true, linearValue: 0.6, suffix: '/30', icon: LucideIcons.target),
-                  KPICard(value: 86, label: 'Taux de complétion', ringValue: 0.86, ringColor: AppColors.success, suffix: '%'),
-                ],
-              );
-            }),
+            vehiclesAsync.when(
+              data: (vehicles) {
+                final totalVehicles = vehicles.length;
+                final foundVehicles = vehicles.where((v) => v.status == VehicleStatus.fait).length;
+                final pendingVehicles = vehicles.where((v) => v.status == VehicleStatus.enAttente).length;
+                final completionRate = totalVehicles == 0 ? 0.0 : (foundVehicles / totalVehicles);
+                final completionPct = (completionRate * 100).round();
+
+                final totalAnciennes = vehicles.where((v) => v.type == VehicleType.ancienne).length;
+                final foundAnciennes = vehicles.where((v) => v.type == VehicleType.ancienne && v.status == VehicleStatus.fait).length;
+                final pctAnciennes = totalAnciennes == 0 ? 0.0 : (foundAnciennes / totalAnciennes);
+
+                return LayoutBuilder(builder: (context, constraints) {
+                  final cols = isDesktop ? 4 : (isMobile ? 1 : 2);
+                  final ratio = isMobile ? 2.5 : 1.3;
+                  return GridView.count(
+                    crossAxisCount: cols,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: AppSpacing.base,
+                    crossAxisSpacing: AppSpacing.base,
+                    childAspectRatio: ratio,
+                    children: [
+                      KPICard(
+                        value: foundVehicles,
+                        label: 'Véhicules trouvés',
+                        ringValue: completionRate,
+                        suffix: '/$totalVehicles',
+                      ),
+                      KPICard(
+                        value: pendingVehicles,
+                        label: 'En attente',
+                        trend: 'À scanner',
+                      ),
+                      KPICard(
+                        value: foundAnciennes,
+                        label: 'Véhicules anciens',
+                        showLinearProgress: true,
+                        linearValue: pctAnciennes,
+                        suffix: '/$totalAnciennes',
+                        icon: LucideIcons.target,
+                      ),
+                      KPICard(
+                        value: completionPct,
+                        label: 'Taux de complétion',
+                        ringValue: completionRate,
+                        ringColor: AppColors.success,
+                        suffix: '%',
+                      ),
+                    ],
+                  );
+                });
+              },
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Center(child: Text('Erreur: $err', style: const TextStyle(color: AppColors.error))),
+            ),
             const SizedBox(height: AppSpacing.xl),
 
             // Row 2: Charts
             isDesktop
                 ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: _buildBarChart()),
+                      Expanded(child: _buildBarChart(ref)),
                       const SizedBox(width: AppSpacing.xl),
-                      Expanded(child: _buildDonutChart()),
+                      Expanded(child: _buildDonutChart(ref)),
                     ],
                   )
                 : Column(
                     children: [
-                      _buildBarChart(),
+                      _buildBarChart(ref),
                       const SizedBox(height: AppSpacing.xl),
-                      _buildDonutChart(),
+                      _buildDonutChart(ref),
                     ],
                   ),
 
@@ -84,16 +136,16 @@ class BossDashboardPage extends StatelessWidget {
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(flex: 3, child: _buildActivityFeed()),
+                      Expanded(flex: 3, child: _buildActivityFeed(context, ref)),
                       const SizedBox(width: AppSpacing.xl),
-                      Expanded(flex: 2, child: _buildTeam()),
+                      Expanded(flex: 2, child: _buildTeam(ref)),
                     ],
                   )
                 : Column(
                     children: [
-                      _buildActivityFeed(),
+                      _buildActivityFeed(context, ref),
                       const SizedBox(height: AppSpacing.xl),
-                      _buildTeam(),
+                      _buildTeam(ref),
                     ],
                   ),
 
@@ -104,14 +156,42 @@ class BossDashboardPage extends StatelessWidget {
               spacing: AppSpacing.base,
               runSpacing: AppSpacing.base,
               children: [
-                PSButton(label: 'La Réserve', icon: LucideIcons.archive, variant: PSButtonVariant.secondary, onPressed: () {
-                  Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => const LaReservePage()));
-                }),
-                PSButton(label: 'Importer', icon: LucideIcons.sparkles, variant: PSButtonVariant.secondary, onPressed: () {
-                  Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => const ImportScreen()));
-                }),
-                PSButton(label: 'Nouveau navire', icon: LucideIcons.ship, variant: PSButtonVariant.secondary, onPressed: () {}),
-                PSButton(label: 'Équipe & Catégories', icon: LucideIcons.users, variant: PSButtonVariant.secondary, onPressed: () {}),
+                PSButton(
+                  label: 'La Réserve',
+                  icon: LucideIcons.archive,
+                  variant: PSButtonVariant.secondary,
+                  onPressed: () {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => const LaReservePage()));
+                  },
+                ),
+                PSButton(
+                  label: 'Importer',
+                  icon: LucideIcons.sparkles,
+                  variant: PSButtonVariant.secondary,
+                  onPressed: () {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => const ImportScreen()));
+                  },
+                ),
+                PSButton(
+                  label: 'Nouveau navire',
+                  icon: LucideIcons.ship,
+                  variant: PSButtonVariant.secondary,
+                  onPressed: () {
+                    AddVesselSheet.show(context, onAdd: (name) async {
+                      try {
+                        final repo = ref.read(vesselRepositoryProvider);
+                        if (repo == null) return;
+                        await repo.addVessel(name);
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(e.toString()), backgroundColor: const Color(0xFFEF4444)),
+                          );
+                        }
+                      }
+                    });
+                  },
+                ),
               ],
             ),
           ],
@@ -120,7 +200,9 @@ class BossDashboardPage extends StatelessWidget {
     );
   }
 
-  Widget _buildBarChart() {
+  Widget _buildBarChart(WidgetRef ref) {
+    final vesselsAsync = ref.watch(vesselsStreamProvider);
+
     return PSCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -129,39 +211,60 @@ class BossDashboardPage extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
             height: 200,
-            child: BarChart(
-              BarChartData(
-                alignment: BarChartAlignment.spaceAround,
-                maxY: 100,
-                barTouchData: BarTouchData(enabled: false),
-                titlesData: FlTitlesData(
-                  show: true,
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      getTitlesWidget: (value, meta) {
-                        final style = AppTypography.body12.copyWith(color: AppColors.textSecondary);
-                        String text = '';
-                        if (value == 0) text = 'MSC Fantasia';
-                        if (value == 1) text = 'CMA CGM...';
-                        if (value == 2) text = 'Evergreen..';
-                        return SideTitleWidget(meta: meta, child: Text(text, style: style));
-                      },
-                      reservedSize: 30,
+            child: vesselsAsync.when(
+              data: (vessels) {
+                if (vessels.isEmpty) {
+                  return Center(
+                    child: Text('Aucun navire actif', style: AppTypography.body14.copyWith(color: AppColors.textSecondary)),
+                  );
+                }
+
+                final List<BarChartGroupData> barGroups = [];
+                for (int i = 0; i < vessels.length && i < 4; i++) {
+                  final v = vessels[i];
+                  final total = v.totalRecente + v.expectedAncienne;
+                  final found = v.foundRecente + v.foundAncienne;
+                  final pct = total == 0 ? 0.0 : (found / total * 100);
+                  barGroups.add(_makeBarGroup(i, pct));
+                }
+
+                return BarChart(
+                  BarChartData(
+                    alignment: BarChartAlignment.spaceAround,
+                    maxY: 100,
+                    barTouchData: BarTouchData(enabled: false),
+                    titlesData: FlTitlesData(
+                      show: true,
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          getTitlesWidget: (value, meta) {
+                            final style = AppTypography.body12.copyWith(color: AppColors.textSecondary);
+                            final idx = value.toInt();
+                            String text = '';
+                            if (idx >= 0 && idx < vessels.length) {
+                              text = vessels[idx].name;
+                              if (text.length > 10) {
+                                text = '${text.substring(0, 8)}..';
+                              }
+                            }
+                            return SideTitleWidget(meta: meta, child: Text(text, style: style));
+                          },
+                          reservedSize: 30,
+                        ),
+                      ),
+                      leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                     ),
+                    gridData: const FlGridData(show: false),
+                    borderData: FlBorderData(show: false),
+                    barGroups: barGroups,
                   ),
-                  leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                ),
-                gridData: const FlGridData(show: false),
-                borderData: FlBorderData(show: false),
-                barGroups: [
-                  _makeBarGroup(0, 75),
-                  _makeBarGroup(1, 93),
-                  _makeBarGroup(2, 20),
-                ],
-              ),
+                );
+              },
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Center(child: Text('Erreur: $err', style: const TextStyle(color: AppColors.error))),
             ),
           ),
         ],
@@ -188,7 +291,10 @@ class BossDashboardPage extends StatelessWidget {
     );
   }
 
-  Widget _buildDonutChart() {
+  Widget _buildDonutChart(WidgetRef ref) {
+    final categoriesAsync = ref.watch(categoriesProvider);
+    final vehiclesAsync = ref.watch(vehiclesStreamProvider);
+
     return PSCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -197,30 +303,73 @@ class BossDashboardPage extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
             height: 200,
-            child: Stack(
-              children: [
-                PieChart(
-                  PieChartData(
-                    sectionsSpace: 2,
-                    centerSpaceRadius: 60,
-                    sections: [
-                      PieChartSectionData(value: 45, color: AppColors.categoryBg[0], title: '', radius: 24),
-                      PieChartSectionData(value: 38, color: AppColors.categoryBg[1], title: '', radius: 24),
-                      PieChartSectionData(value: 22, color: AppColors.categoryBg[2], title: '', radius: 24),
-                      PieChartSectionData(value: 15, color: AppColors.categoryBg[3], title: '', radius: 24),
-                    ],
-                  ),
-                ),
-                Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('120', style: AppTypography.heading24.copyWith(color: AppColors.textPrimary)),
-                      Text('véhicules', style: AppTypography.body12.copyWith(color: AppColors.textSecondary)),
-                    ],
-                  ),
-                ),
-              ],
+            child: categoriesAsync.when(
+              data: (categories) {
+                return vehiclesAsync.when(
+                  data: (vehicles) {
+                    final Map<String, int> counts = {};
+                    for (var v in vehicles) {
+                      if (v.categoryId != null) {
+                        counts[v.categoryId!] = (counts[v.categoryId!] ?? 0) + 1;
+                      }
+                    }
+
+                    final List<PieChartSectionData> sections = [];
+                    for (var cat in categories) {
+                      final count = counts[cat.id] ?? 0;
+                      if (count > 0) {
+                        sections.add(
+                          PieChartSectionData(
+                            value: count.toDouble(),
+                            color: AppColors.getCategoryBg(cat.colorIndex),
+                            title: '',
+                            radius: 24,
+                          ),
+                        );
+                      }
+                    }
+
+                    if (sections.isEmpty) {
+                      // Fallback for pie chart
+                      sections.add(
+                        PieChartSectionData(
+                          value: 1,
+                          color: AppColors.border,
+                          title: '',
+                          radius: 24,
+                        ),
+                      );
+                    }
+
+                    final totalDoneStr = vehicles.where((v) => v.status == VehicleStatus.fait).length.toString();
+
+                    return Stack(
+                      children: [
+                        PieChart(
+                          PieChartData(
+                            sectionsSpace: 2,
+                            centerSpaceRadius: 60,
+                            sections: sections,
+                          ),
+                        ),
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(totalDoneStr, style: AppTypography.heading24.copyWith(color: AppColors.textPrimary)),
+                              Text('scan(s)', style: AppTypography.body12.copyWith(color: AppColors.textSecondary)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                  loading: () => const Center(child: CircularProgressIndicator()),
+                  error: (err, _) => Center(child: Text('Erreur: $err')),
+                );
+              },
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Center(child: Text('Erreur: $err')),
             ),
           ),
         ],
@@ -228,106 +377,162 @@ class BossDashboardPage extends StatelessWidget {
     );
   }
 
-  Widget _buildActivityFeed() {
+  Widget _buildActivityFeed(BuildContext context, WidgetRef ref) {
+    final inspectionsAsync = ref.watch(inspectionsStreamProvider);
+
     return PSCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Activité récente', style: AppTypography.heading18.copyWith(color: AppColors.textPrimary)),
           const SizedBox(height: AppSpacing.md),
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: MockData.recentActivity.length,
-            separatorBuilder: (context, index) => const Divider(),
-            itemBuilder: (context, index) {
-              final act = MockData.recentActivity[index];
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: AppColors.getCategoryBg(act.memberColorIndex),
-                      child: Text(
-                        act.memberName.substring(0, 1),
-                        style: AppTypography.labelSmall.copyWith(color: AppColors.getCategoryText(act.memberColorIndex)),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          RichText(
-                            text: TextSpan(
-                              style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
-                              children: [
-                                TextSpan(text: '${act.memberName} a trouvé '),
-                              ],
-                            ),
+          inspectionsAsync.when(
+            data: (inspections) {
+              if (inspections.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                  child: Center(
+                    child: Text('Aucune activité récente', style: AppTypography.body14.copyWith(color: AppColors.textSecondary)),
+                  ),
+                );
+              }
+
+              final limitList = inspections.take(5).toList();
+
+              return ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: limitList.length,
+                separatorBuilder: (context, index) => const Divider(),
+                itemBuilder: (context, index) {
+                  final act = limitList[index];
+                  final stableIdx = (act.memberName.hashCode % 4).abs();
+                  final avatarBg = AppColors.getCategoryBg(stableIdx);
+                  final avatarText = AppColors.getCategoryText(stableIdx);
+
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 16,
+                          backgroundColor: avatarBg,
+                          child: Text(
+                            act.memberName.isNotEmpty ? act.memberName.substring(0, 1).toUpperCase() : '?',
+                            style: AppTypography.labelSmall.copyWith(color: avatarText),
                           ),
-                          const SizedBox(height: 4),
-                          Row(
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              PSVinDisplay(vin: act.vin, isSmall: true),
-                              if (act.categoryName != null) ...[
-                                const SizedBox(width: 8),
-                                PSChip(label: act.categoryName!, variant: PSChipVariant.category, categoryIndex: act.categoryIndex ?? 0),
-                              ],
+                              RichText(
+                                text: TextSpan(
+                                  style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
+                                  children: [
+                                    TextSpan(text: '${act.memberName} a inspecté '),
+                                    if (act.model != null && act.model!.isNotEmpty)
+                                      TextSpan(text: '${act.model} '),
+                                    TextSpan(
+                                      text: 'sur ${act.vesselName}',
+                                      style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  if (act.vin != null)
+                                    PsVinChip(
+                                      vin: act.vin!,
+                                      onInfoTap: () async {
+                                        final veh = await ref.read(vehicleRepositoryProvider)?.getVehicleByVin(act.vin!);
+                                        if (context.mounted && veh != null) {
+                                          VehicleDetailSheet.show(context, vehicle: veh);
+                                        }
+                                      },
+                                    ),
+                                  if (act.categoryName != null) ...[
+                                    const SizedBox(width: 8),
+                                    PSChip(
+                                      label: act.categoryName!,
+                                      variant: PSChipVariant.category,
+                                      categoryIndex: act.categoryIndex ?? 0,
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ],
                           ),
-                        ],
-                      ),
+                        ),
+                        Text(act.timestamp, style: AppTypography.body12.copyWith(color: AppColors.textMuted)),
+                      ],
                     ),
-                    Text(act.timeAgo, style: AppTypography.body12.copyWith(color: AppColors.textMuted)),
-                  ],
-                ),
+                  );
+                },
               );
             },
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (err, _) => Center(child: Text('Erreur: $err', style: const TextStyle(color: AppColors.error))),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildTeam() {
+  Widget _buildTeam(WidgetRef ref) {
+    final membersAsync = ref.watch(membersProvider);
+
     return PSCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Équipe aujourd\'hui', style: AppTypography.heading18.copyWith(color: AppColors.textPrimary)),
           const SizedBox(height: AppSpacing.md),
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: 4,
-            separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
-            itemBuilder: (context, index) {
-              final member = MockData.members[index + 1];
-              return Row(
-                children: [
-                  CircleAvatar(
-                    radius: 16,
-                    backgroundColor: AppColors.getCategoryBg(member.avatarColorIndex),
-                    child: Text(
-                      member.initials,
-                      style: AppTypography.labelSmall.copyWith(color: AppColors.getCategoryText(member.avatarColorIndex)),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(child: Text(member.name, style: AppTypography.body14.copyWith(color: AppColors.textPrimary))),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppColors.successBg,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text('${member.todayCount}', style: AppTypography.labelSmall.copyWith(color: AppColors.success)),
-                  ),
-                ],
+          membersAsync.when(
+            data: (members) {
+              if (members.isEmpty) {
+                return Center(
+                  child: Text('Aucun membre dans l\'équipe', style: AppTypography.body14.copyWith(color: AppColors.textSecondary)),
+                );
+              }
+
+              return ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: members.length,
+                separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.md),
+                itemBuilder: (context, index) {
+                  final member = members[index];
+                  return Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 16,
+                        backgroundColor: AppColors.getCategoryBg(member.avatarColorIndex),
+                        child: Text(
+                          member.initials,
+                          style: AppTypography.labelSmall.copyWith(color: AppColors.getCategoryText(member.avatarColorIndex)),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(child: Text(member.name, style: AppTypography.body14.copyWith(color: AppColors.textPrimary))),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.successBg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text('${member.todayCount}', style: AppTypography.labelSmall.copyWith(color: AppColors.success)),
+                      ),
+                    ],
+                  );
+                },
               );
             },
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (err, _) => Center(child: Text('Erreur: $err')),
           ),
         ],
       ),

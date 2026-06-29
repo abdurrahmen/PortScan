@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -10,18 +11,20 @@ import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/ps_progress.dart';
 import '../../core/widgets/ps_input.dart';
-import '../../data/mock_data.dart';
 import '../../data/models.dart';
+import '../../data/repositories/vessel_repository.dart';
+import '../../core/widgets/highlighted_text.dart';
+import '../../core/widgets/add_vessel_sheet.dart';
 import 'vessel_detail_page.dart';
 
-class VesselsListPage extends StatefulWidget {
+class VesselsListPage extends ConsumerStatefulWidget {
   const VesselsListPage({super.key});
 
   @override
-  State<VesselsListPage> createState() => _VesselsListPageState();
+  ConsumerState<VesselsListPage> createState() => _VesselsListPageState();
 }
 
-class _VesselsListPageState extends State<VesselsListPage> {
+class _VesselsListPageState extends ConsumerState<VesselsListPage> {
   int _activeSegment = 0; // 0: Actifs, 1: Terminés, 2: Archivés
   final _searchCtrl = TextEditingController();
 
@@ -31,41 +34,13 @@ class _VesselsListPageState extends State<VesselsListPage> {
     super.dispose();
   }
 
-  Widget _highlightText(String text, String query) {
-    if (query.isEmpty || !text.toLowerCase().contains(query.toLowerCase())) {
-      return Text(text, style: AppTypography.heading18.copyWith(color: AppColors.textPrimary));
-    }
-    final matches = query.toLowerCase().allMatches(text.toLowerCase());
-    List<TextSpan> spans = [];
-    int start = 0;
-    for (var match in matches) {
-      if (match.start > start) {
-        spans.add(TextSpan(text: text.substring(start, match.start)));
-      }
-      spans.add(TextSpan(
-        text: text.substring(match.start, match.end),
-        style: const TextStyle(backgroundColor: Color(0xFFFFF176), color: Colors.black, fontWeight: FontWeight.bold),
-      ));
-      start = match.end;
-    }
-    if (start < text.length) {
-      spans.add(TextSpan(text: text.substring(start)));
-    }
-    return RichText(
-      text: TextSpan(style: AppTypography.heading18.copyWith(color: AppColors.textPrimary), children: spans),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    // Filter mock data
+    // Filter DB status based on segment
     final statuses = ['actif', 'terminé', 'archivé'];
     final query = _searchCtrl.text.toLowerCase();
 
-    List<Vessel> filtered = MockData.vessels.where((v) => v.status == statuses[_activeSegment]).toList();
-    if (query.isNotEmpty) {
-      filtered = filtered.where((v) => v.name.toLowerCase().contains(query)).toList();
-    }
+    final vesselsAsync = ref.watch(vesselsStreamProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -79,14 +54,14 @@ class _VesselsListPageState extends State<VesselsListPage> {
                 label: 'Nouveau navire',
                 icon: LucideIcons.plus,
                 isSmall: true,
-                onPressed: () {},
+                onPressed: () => _showAddVessel(),
               ),
             ),
         ],
       ),
       floatingActionButton: MediaQuery.of(context).size.width <= AppSpacing.breakpointMobile
           ? FloatingActionButton(
-              onPressed: () {},
+              onPressed: () => _showAddVessel(),
               child: const Icon(LucideIcons.plus),
             )
           : null,
@@ -122,66 +97,87 @@ class _VesselsListPageState extends State<VesselsListPage> {
           ),
           const SizedBox(height: AppSpacing.xl),
           Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: 8),
-              itemCount: filtered.length,
-              separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
-              itemBuilder: (context, index) {
-                final vessel = filtered[index];
-                return RepaintBoundary(
-                  child: PSCard(
-                    onTap: () {
-                      Navigator.of(context).push(MaterialPageRoute(
-                        builder: (ctx) => VesselDetailPage(vessel: vessel),
-                      ));
-                    },
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: vesselsAsync.when(
+              data: (vesselsList) {
+                List<Vessel> filtered = vesselsList.where((v) => v.status == statuses[_activeSegment]).toList();
+                if (query.isNotEmpty) {
+                  filtered = filtered.where((v) => v.name.toLowerCase().contains(query)).toList();
+                }
+
+                if (filtered.isEmpty) {
+                  return Center(
+                    child: Text('Aucun navire trouvé', style: AppTypography.body14.copyWith(color: AppColors.textSecondary)),
+                  );
+                }
+
+                return ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: 8),
+                  itemCount: filtered.length,
+                  separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
+                  itemBuilder: (context, index) {
+                    final vessel = filtered[index];
+                    return RepaintBoundary(
+                      child: PSCard(
+                        onTap: () {
+                          Navigator.of(context).push(MaterialPageRoute(
+                            builder: (ctx) => VesselDetailPage(vessel: vessel),
+                          ));
+                        },
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _highlightText(vessel.name, _searchCtrl.text),
-                            PSChip(
-                              label: vessel.status.toUpperCase(),
-                              variant: vessel.status == 'actif' ? PSChipVariant.success : PSChipVariant.filter,
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                HighlightedText(
+                                  text: vessel.name,
+                                  query: _searchCtrl.text,
+                                  style: AppTypography.heading18.copyWith(color: AppColors.textPrimary),
+                                ),
+                                PSChip(
+                                  label: vessel.status.toUpperCase(),
+                                  variant: vessel.status == 'actif' ? PSChipVariant.success : PSChipVariant.filter,
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Récente : ${vessel.foundRecente}/${vessel.totalRecente}',
-                                    style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
+                            const SizedBox(height: AppSpacing.md),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Récente : ${vessel.foundRecente}/${vessel.totalRecente}',
+                                        style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      PSProgressBar(value: vessel.recenteProgress, height: 6),
+                                    ],
                                   ),
-                                  const SizedBox(height: 6),
-                                  PSProgressBar(value: vessel.recenteProgress, height: 6),
-                                ],
-                              ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.base),
+                            Row(
+                              children: [
+                                Icon(LucideIcons.target, size: 16, color: AppColors.textSecondary),
+                                const SizedBox(width: AppSpacing.sm),
+                                Text(
+                                  'Véhicules anciens attendus : ${vessel.foundAncienne}/${vessel.expectedAncienne}',
+                                  style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                        const SizedBox(height: AppSpacing.base),
-                        Row(
-                          children: [
-                            Icon(LucideIcons.target, size: 16, color: AppColors.textSecondary),
-                            const SizedBox(width: AppSpacing.sm),
-                            Text(
-                              'Véhicules anciens attendus : ${vessel.foundAncienne}/${vessel.expectedAncienne}',
-                              style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ).animate().fadeIn(duration: 200.ms, delay: (50 * index).ms).slideY(begin: 0.04, end: 0),
+                      ).animate().fadeIn(duration: 200.ms, delay: (50 * index).ms).slideY(begin: 0.04, end: 0),
+                    );
+                  },
                 );
               },
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Center(child: Text('Erreur: $err', style: const TextStyle(color: AppColors.error))),
             ),
           ),
         ],
@@ -189,6 +185,26 @@ class _VesselsListPageState extends State<VesselsListPage> {
     );
   }
 
+  void _showAddVessel() {
+    AddVesselSheet.show(context, onAdd: (name) async {
+      try {
+        final repo = ref.read(vesselRepositoryProvider);
+        if (repo == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Session expirée. Reconnectez-vous.'), backgroundColor: Color(0xFFEF4444)),
+          );
+          return;
+        }
+        await repo.addVessel(name);
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString()), backgroundColor: const Color(0xFFEF4444)),
+          );
+        }
+      }
+    });
+  }
 
   Widget _buildSegment(int index, String label) {
     final isActive = _activeSegment == index;

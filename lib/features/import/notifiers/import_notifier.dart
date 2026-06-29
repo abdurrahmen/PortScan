@@ -13,16 +13,32 @@ import 'package:xml/xml.dart';
  import '../models/import_models.dart';
 import '../../../core/services/mistral_service.dart';
 import '../../../core/services/groq_service.dart';
+import '../../../core/services/session_service.dart';
+import '../../../data/repositories/vehicle_repository.dart';
+import '../../../data/repositories/vessel_repository.dart';
 
 final importProvider = StateNotifierProvider<ImportNotifier, ImportState>((ref) {
-  return ImportNotifier();
+  return ImportNotifier(ref);
 });
 
 class ImportNotifier extends StateNotifier<ImportState> {
-  ImportNotifier() : super(ImportState());
+  ImportNotifier(this._ref) : super(ImportState());
+
+  final Ref _ref;
 
   final _mistralService = MistralService();
   final _groqService = GroqService();
+
+  String? get _companyId {
+    final session = _ref.read(sessionProvider);
+    if (session == null || session.companyId.isEmpty) return null;
+    return session.companyId;
+  }
+
+  /// Reset the import flow to its initial state (used for cancellation).
+  void resetState() {
+    state = ImportState();
+  }
 
   // -------------------------------------------------------------------
   // Constants & Patterns
@@ -203,10 +219,54 @@ class ImportNotifier extends StateNotifier<ImportState> {
         state = state.copyWith(totalProgress: (i + 1) / state.fileQueue.length);
     }
 
+    final enriched = await _enrichReviewItems(allExtracted);
+
     state = state.copyWith(
         phase: ImportPhase.reviewing,
-        reviewItems: allExtracted,
+        reviewItems: enriched,
     );
+  }
+
+  Future<List<ExtractedVehicle>> _enrichReviewItems(List<ExtractedVehicle> items) async {
+    final companyId = _companyId;
+    if (companyId == null) return items;
+
+    final supabase = Supabase.instance.client;
+    final Set<String> existingVins = {};
+    final Set<String> reserveVins = {};
+
+    try {
+      final existing = await supabase
+          .from('vehicles')
+          .select('vin')
+          .eq('company_id', companyId);
+      for (final row in existing as List) {
+        existingVins.add(row['vin'] as String);
+      }
+
+      final reserve = await supabase
+          .from('reserve_inspections')
+          .select('vin')
+          .eq('company_id', companyId)
+          .eq('state', 'captured');
+      for (final row in reserve as List) {
+        final vin = row['vin'] as String?;
+        if (vin != null) reserveVins.add(vin);
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('[IMPORT] Enrichment failed: $e');
+    }
+
+    return items.map((v) {
+      final normalised = v.vin != null ? _normaliseVin(v.vin) : null;
+      v.vin = normalised;
+      v.vinValid = normalised != null && normalised.length == 17;
+      if (normalised != null) {
+        v.alreadyExists = existingVins.contains(normalised);
+        v.reserveMatched = reserveVins.contains(normalised);
+      }
+      return v;
+    }).toList();
   }
 
   // -------------------------------------------------------------------
@@ -363,13 +423,14 @@ class ImportNotifier extends StateNotifier<ImportState> {
 
   Future<List<Map<String, dynamic>>> _getCompanyCategories() async {
     try {
-      final supabase = Supabase.instance.client;
-      final session = supabase.auth.currentSession;
-      if (session == null) return [];
+      final companyId = _companyId;
+      if (companyId == null) return [];
 
+      final supabase = Supabase.instance.client;
       final response = await supabase
           .from('vehicle_categories')
           .select('id, name, keywords')
+          .eq('company_id', companyId)
           .order('name');
 
       return List<Map<String, dynamic>>.from(response);
@@ -401,8 +462,21 @@ class ImportNotifier extends StateNotifier<ImportState> {
   }
 
   Future<void> importSelected() async {
-    final selected = state.reviewItems.where((v) => v.selected && v.vinValid).toList();
-    if (selected.isEmpty) return;
+    final selected = state.reviewItems
+        .where((v) => v.selected && v.vinValid && !v.alreadyExists)
+        .toList();
+    if (selected.isEmpty) {
+      state = state.copyWith(
+        errorMessage: 'Aucun véhicule valide sélectionné à importer.',
+      );
+      return;
+    }
+
+    final companyId = _companyId;
+    if (companyId == null) {
+      state = state.copyWith(errorMessage: 'Session expirée. Reconnectez-vous.');
+      return;
+    }
 
     state = state.copyWith(phase: ImportPhase.importing, errorMessage: null);
 
@@ -410,70 +484,97 @@ class ImportNotifier extends StateNotifier<ImportState> {
     final List<String> failedVins = [];
     int successCount = 0;
 
-    final companyId = supabase.auth.currentUser?.id; // TODO: Ensure correct companyId retrieval
-
     for (final vehicle in selected) {
       try {
-        // 1. Upsert vessel
+        final vin = vehicle.vin;
+        if (vin == null || vin.length != 17) continue;
+
+        final vesselName = (vehicle.vessel?.trim().isNotEmpty == true)
+            ? vehicle.vessel!.trim()
+            : 'Import ${DateTime.now().toLocal().toString().substring(0, 10)}';
+
+        // Upsert vessel; if row already existed the upsert may not return it
+        // so fall back to a separate select.
         String? vesselId;
-        if (vehicle.vessel != null && vehicle.vessel!.isNotEmpty) {
+        try {
           final vesselResponse = await supabase
               .from('vessels')
               .upsert(
-                {'company_id': companyId, 'name': vehicle.vessel},
+                {
+                  'company_id': companyId,
+                  'name': vesselName,
+                  'source': 'ai_import',
+                  'status': 'active',
+                },
                 onConflict: 'company_id,name',
               )
               .select('id')
-              .single();
-          vesselId = vesselResponse['id'] as String?;
+              .maybeSingle();
+          vesselId = vesselResponse?['id'] as String?;
+        } catch (_) {}
+
+        // If upsert didn't return the id, fetch it directly
+        if (vesselId == null) {
+          final existing = await supabase
+              .from('vessels')
+              .select('id')
+              .eq('company_id', companyId)
+              .eq('name', vesselName)
+              .maybeSingle();
+          vesselId = existing?['id'] as String?;
         }
 
-        // 2. Resolve category id
+        if (vesselId == null) {
+          throw Exception('Impossible de créer/trouver le navire "$vesselName"');
+        }
+
         String? categoryId;
-        if (vehicle.suggestedCategory != null) {
+        if (vehicle.suggestedCategory != null && vehicle.suggestedCategory!.isNotEmpty) {
           final catResponse = await supabase
               .from('vehicle_categories')
               .select('id')
+              .eq('company_id', companyId)
               .eq('name', vehicle.suggestedCategory!)
               .maybeSingle();
           categoryId = catResponse?['id'] as String?;
         }
 
-        // 3. Upsert vehicle
-        if (vehicle.vin != null && vehicle.vin!.length == 17) {
-          await supabase.from('vehicles').upsert({
-            'vin': vehicle.vin,
-            'company_id': companyId,
-            'vessel_id': vesselId,
-            'category_id': categoryId,
-            'model': vehicle.model,
-            'state': (vehicle.reserveMatched ?? false) ? 'found' : 'pending',
-            'reserve_matched': vehicle.reserveMatched,
-          }, onConflict: 'vin,company_id');
-          successCount++;
-        }
+        await supabase.from('vehicles').upsert({
+          'vin': vin,
+          'company_id': companyId,
+          'vessel_id': vesselId,
+          'category_id': categoryId,
+          'model': vehicle.model,
+          'state': 'pending',
+          'reserve_matched': false,
+        }, onConflict: 'vin,company_id');
+
+        successCount++;
       } catch (e) {
         if (kDebugMode) debugPrint('[IMPORT] Failed to insert ${vehicle.vin}: $e');
         if (vehicle.vin != null) failedVins.add(vehicle.vin!);
       }
     }
 
-    // Run reserve auto-match
-    final newVins = selected
+    final importedVins = selected
         .where((v) => v.vin != null && !failedVins.contains(v.vin))
         .map((v) => v.vin!)
         .toList();
 
-    if (newVins.isNotEmpty && companyId != null) {
+    if (importedVins.isNotEmpty) {
       try {
         await supabase.rpc('match_reserve_on_import', params: {
           'p_company_id': companyId,
-          'p_vins': newVins,
+          'p_vins': importedVins,
         });
       } catch (e) {
         if (kDebugMode) debugPrint('[IMPORT] Reserve match RPC failed: $e');
       }
     }
+
+    // Refresh vehicle/vessel streams so lists update immediately
+    _ref.invalidate(vehiclesStreamProvider);
+    _ref.invalidate(vesselsStreamProvider);
 
     state = state.copyWith(
       phase: ImportPhase.done,

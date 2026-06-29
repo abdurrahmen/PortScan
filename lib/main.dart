@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/theme/app_theme.dart';
 import 'presentation/auth/splash_page.dart';
 import 'presentation/auth/welcome_page.dart';
@@ -32,9 +33,25 @@ void main() async {
     }
   }
 
-  // Prevent Google Fonts from making network requests that can silently
-  // block app startup on web and mobile — use bundled/system fonts instead.
-  GoogleFonts.config.allowRuntimeFetching = false;
+  // Initialize Supabase
+  try {
+    await Supabase.initialize(
+      url: dotenv.env['SUPABASE_URL'] ?? '',
+      anonKey: dotenv.env['SUPABASE_ANON_KEY'] ?? '',
+    );
+    final supabase = Supabase.instance.client;
+    if (supabase.auth.currentSession == null) {
+      await supabase.auth.signInAnonymously();
+    }
+  } catch (e) {
+    if (kDebugMode) {
+      debugPrint('Supabase initialisation failed: $e');
+    }
+  }
+
+  // Google Fonts runtime fetching is enabled (default).
+  // Fonts are fetched on first launch and cached permanently on device.
+  // For fully offline use, bundle fonts in assets/fonts/ and set allowRuntimeFetching = false.
 
   // Surface Flutter framework errors
   FlutterError.onError = (details) {

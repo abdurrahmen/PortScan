@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:toastification/toastification.dart';
 import 'core/theme/app_theme.dart';
 import 'presentation/auth/splash_page.dart';
 import 'presentation/auth/welcome_page.dart';
@@ -77,21 +78,23 @@ class PortScanApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'PortScan',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      initialRoute: '/',
-      routes: {
-        '/': (context) => const SplashPage(),
-        '/welcome': (context) => const WelcomePage(),
-        '/create-company': (context) => const CreateCompanyPage(),
-        '/join-company': (context) => const JoinCompanyPage(),
-        '/select-profile': (context) => const SelectProfilePage(),
-        '/pin': (context) => const PinEntryPage(),
-        '/boss': (context) => const BossShell(),
-        '/employee': (context) => const EmployeeShell(),
-      },
+    return ToastificationWrapper(
+      child: MaterialApp(
+        title: 'PortScan',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        initialRoute: '/',
+        routes: {
+          '/': (context) => const SplashPage(),
+          '/welcome': (context) => const WelcomePage(),
+          '/create-company': (context) => const CreateCompanyPage(),
+          '/join-company': (context) => const JoinCompanyPage(),
+          '/select-profile': (context) => const SelectProfilePage(),
+          '/pin': (context) => const PinEntryPage(),
+          '/boss': (context) => const BossShell(),
+          '/employee': (context) => const EmployeeShell(),
+        },
+      ),
     );
   }
 }

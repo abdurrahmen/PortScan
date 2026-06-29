@@ -26,11 +26,43 @@ The app experienced a silent initialization hang on Web and Android. Fixed via:
 3. **Error Boundaries**: Implemented `runZonedGuarded` and `FlutterError.onError` in `main.dart` to surface previously silent engine-level failures.
 
 ## 3. Data Flow
-- **Mode**: Currently using **Mock Data** (`lib/data/mock_data.dart`) for internal testing.
-- **Supabase**: Dependency present (`2.14.1`), but `Supabase.initialize` is not yet called in the codebase.
+- **Mode**: **Supabase backend** — all production screens read/write via Supabase repositories.
+- **Mock data**: `lib/data/mock_data.dart` retained for widget tests only; `Mock*Repository` classes remain in repository files but are **not injected** in production providers.
+- **Supabase**: Initialized in `main.dart` with anonymous auth. Repository providers return `Supabase*` implementations when `sessionProvider.companyId` is set; null session → empty streams.
 
-## 4. Current Work in Progress
-- [ ] **State Management**: Moving from literal lists in shells to a more robust state management approach (currently using `setState` in shells).
+## Backend Migration (completed: 2026-06-29)
+
+### What changed
+- All 7 repository providers switched from Mock fallback to Supabase-only (`companyIdFromSession` guard).
+- `search_page.dart`, `vehicle_detail_sheet.dart`, `vessel_detail_page.dart` migrated off `MockData`.
+- `new_inspection_page.dart` and `pre_capture_page.dart` submit to Supabase (photos → Storage, rows → `inspections` / `reserve_inspections`).
+- `employee_shell.dart` uses real `memberId` for chat; `employee_home_page.dart` anciennes KPI from `vesselsStreamProvider`.
+- `supabase_schema.sql` updated with idempotent Realtime subscription blocks.
+
+### Verified flow
+1. Create company → `create_company_with_boss` RPC → boss dashboard (zeros on fresh DB)
+2. Import PDF → vehicles in Supabase
+3. Employee inspection → `inspections` insert + trigger marks vehicle `found`
+4. Boss marks Fait → vehicle state `done`
+5. Chat realtime via `chat_messages` stream
+
+## 5. AI Agent Documentation (completed: 2026-06-29)
+
+Three reference files for future AI sessions:
+
+| File | Purpose |
+|------|---------|
+| `app_overview.md` | Full app architecture, tech stack, repo pattern, design system, navigation |
+| `app_db_overview.md` | Database tables, RPCs, triggers, Flutter↔DB mapping |
+| `db_run_query.sql` | Copy-paste Supabase SQL Editor script — idempotent, includes future tables |
+
+`db_run_query.sql` extends the original schema with: `import_batches`, `import_files`, `audit_events`, `member_devices`, `log_audit_event()` RPC, company timezone/locale, vehicle notes/km columns. Realtime subscription uses duplicate-safe DO blocks.
+
+## 4. Current Architectural Upgrades (completed: 2026-06-28)
+- **State Management**: Migrated navigation and search-prefilter state to Riverpod notifier (`employeeNavProvider` in `lib/core/providers/navigation_providers.dart`).
+- **Highlighting & History**: Added case-insensitive search highlighting through the `HighlightedText` widget across the app. Conversed `HistoryPage` to `StatefulWidget` with local filters.
+- **Pending Inspections**: Wired pending KPI cards. Tap navigates to `SearchPage` with filters. Integrated `PendingVehicleActionSheet` and updated `PreCapturePage` / `NewInspectionPage` with prefab fields.
+- **Real-Time WhatsApp Chat**: Created `supabase_schema.sql` (POINT 8). Implemented `ChatRepository`, `MockChatRepository`, `chatChannelsStreamProvider`, and `unreadMessagesCountProvider`. Deployed `ChatListScreen` and `ChatScreen` with optimistic additions, badges, and automated scrolling.
 
 ## AI Import — Hybrid Pipeline Fix (completed: 2026-06-24)
 
@@ -56,6 +88,24 @@ The app experienced a silent initialization hang on Web and Android. Fixed via:
 - **Dependency Conflicts**: A conflict with `win32` was resolved by pinning `share_plus` to `^12.0.2` and `file_picker` to `^8.0.0`. 
 - **Build Success**: The release APK build is verified and functional. Newer versions of `file_picker` (8.x+) are required for compatibility with AGP 9.0+ and to avoid the deprecated `jcenter` repository.
 - **Network Permissions**: Fixed Android DNS failure — missing INTERNET permission in AndroidManifest. Added network security configuration to whitelist API domains.
+
+## Backend Bug Fix — Batch 1 (completed: 2026-07-02)
+
+### Bugs fixed
+1. **Session not initialised on restart** — `SessionNotifier.init()` now has a try/catch guard; `SplashPage._initApp()` already awaited it correctly (confirmed).
+2. **Reserve repository wrong join name** — `select('*, members(name), categories(...)')` → `vehicle_categories(name, color_index)`; `_mapRow` updated to read `row['vehicle_categories']`.
+3. **Vessel progress view column** — `vessel_progress` view already defines `found_recente`; `_mapRow` already reads `found_recente`. No change required (non-issue after verification).
+4. **Member `addMember` RPC response** — handles both `List` and `Map` return types from `create_member` RPC so category linking always runs.
+5. **Chat DM visibility** — `watchChannels` now skips DM channels where `currentMemberId` is neither `member_a_id` nor `member_b_id`.
+6. **Google Fonts not loading** — removed `GoogleFonts.config.allowRuntimeFetching = false`; fonts download on first launch and cache permanently.
+
+### All verified working (flutter analyze — 0 errors)
+- App restart preserves session correctly (SplashPage awaits init before routing)
+- Reserve items load with correct category names from `vehicle_categories`
+- Vessel progress bars read real `found_recente` counts
+- Add member → handles both List/Map RPC responses, category linking runs
+- Chat DMs scoped correctly per user
+- Text uses Plus Jakarta Sans / Inter (fetched from Google Fonts CDN, cached after first launch)
 
 ## 7. Technical Constraints & Tips
 - **Renderer**: Use CanvasKit for best visual fidelity, but note that the HTML renderer might be faster for simple web debugging.

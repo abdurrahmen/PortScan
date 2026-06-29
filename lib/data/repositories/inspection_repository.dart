@@ -1,0 +1,230 @@
+import 'dart:typed_data';
+import 'dart:math';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models.dart';
+import '../mock_data.dart';
+import '../../core/services/session_service.dart';
+import 'repository_helpers.dart';
+
+final inspectionRepositoryProvider = Provider<InspectionRepository?>((ref) {
+  final companyId = companyIdFromSession(ref.watch(sessionProvider));
+  if (companyId == null) return null;
+  return SupabaseInspectionRepository(
+    supabase: supabaseClient,
+    companyId: companyId,
+  );
+});
+
+final inspectionsStreamProvider = StreamProvider<List<Inspection>>((ref) {
+  final repo = ref.watch(inspectionRepositoryProvider);
+  if (repo == null) return Stream.value([]);
+  return repo.watchInspections();
+});
+
+abstract class InspectionRepository {
+  Future<List<Inspection>> getInspections();
+  Stream<List<Inspection>> watchInspections();
+  Future<void> deleteInspection(String id);
+  Future<void> addInspection({
+    required String? vin,
+    required String? vesselId,
+    required VehicleType type,
+    required String? model,
+    required int? km,
+    required String? notes,
+    required Map<String, List<int>> photoData,
+    required String memberId,
+  });
+}
+
+class MockInspectionRepository implements InspectionRepository {
+  @override
+  Future<List<Inspection>> getInspections() async {
+    return MockData.inspections;
+  }
+
+  @override
+  Stream<List<Inspection>> watchInspections() {
+    return Stream.value(MockData.inspections);
+  }
+
+  @override
+  Future<void> deleteInspection(String id) async {
+    MockData.inspections.removeWhere((i) => i.id == id);
+  }
+
+  @override
+  Future<void> addInspection({
+    required String? vin,
+    required String? vesselId,
+    required VehicleType type,
+    required String? model,
+    required int? km,
+    required String? notes,
+    required Map<String, List<int>> photoData,
+    required String memberId,
+  }) async {
+    final urls = photoData.keys.map((k) => 'https://via.placeholder.com/150').toList();
+    MockData.inspections.add(Inspection(
+      id: 'i${MockData.inspections.length + 1}',
+      vin: vin,
+      model: model,
+      type: type,
+      vesselName: 'MSC Fantasia',
+      memberName: 'Yacine Adli',
+      memberId: memberId,
+      timestamp: 'Aujourd\'hui, 15:45',
+      notes: notes,
+      photoUrls: urls,
+      km: km,
+    ));
+  }
+}
+
+class SupabaseInspectionRepository implements InspectionRepository {
+  final SupabaseClient supabase;
+  final String companyId;
+
+  SupabaseInspectionRepository({required this.supabase, required this.companyId});
+
+  String _generateUuid() {
+    final random = Random();
+    final buffer = StringBuffer();
+    for (var i = 0; i < 16; i++) {
+      buffer.write(random.nextInt(256).toRadixString(16).padLeft(2, '0'));
+    }
+    final s = buffer.toString();
+    // format as 8-4-4-4-12
+    return '${s.substring(0, 8)}-${s.substring(8, 12)}-${s.substring(12, 16)}-${s.substring(16, 20)}-${s.substring(20, 32)}';
+  }
+
+  Inspection _mapRow(Map<String, dynamic> row) {
+    final typeStr = row['type'] as String? ?? 'recente';
+    final type = typeStr == 'ancienne' ? VehicleType.ancienne : VehicleType.recente;
+
+    final membersMap = row['members'] as Map<String, dynamic>?;
+    final vesselsMap = row['vessels'] as Map<String, dynamic>?;
+    
+    // Parse photo URLs from jsonb
+    final Map<String, dynamic> photosMap = row['photos'] as Map<String, dynamic>? ?? {};
+    final photoUrls = photosMap.values.map((v) => v.toString()).toList();
+
+    String formattedTime = 'Inconnu';
+    final createdAtStr = row['created_at'] as String?;
+    if (createdAtStr != null) {
+      try {
+        final date = DateTime.parse(createdAtStr).toLocal();
+        formattedTime = '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+      } catch (_) {}
+    }
+
+    return Inspection(
+      id: row['id'] as String,
+      vin: row['vin'] as String?,
+      model: row['model'] as String?,
+      type: type,
+      vesselName: vesselsMap?['name'] as String? ?? 'Inconnu',
+      memberName: membersMap?['name'] as String? ?? 'Inconnu',
+      memberId: row['member_id'] as String? ?? '',
+      timestamp: formattedTime,
+      notes: row['notes'] as String?,
+      photoUrls: photoUrls,
+      km: row['km'] as int?,
+    );
+  }
+
+  @override
+  Future<List<Inspection>> getInspections() async {
+    try {
+      final data = await supabase
+          .from('inspections')
+          .select('*, members(name), vessels(name)')
+          .eq('company_id', companyId)
+          .order('created_at', ascending: false);
+
+      final List<dynamic> list = data as List<dynamic>;
+      return list.map((row) => _mapRow(row as Map<String, dynamic>)).toList();
+    } on PostgrestException catch (e) {
+      throw AppException('Erreur base de données: ${e.message}');
+    } catch (e) {
+      throw AppException('Erreur de connexion. Vérifiez votre réseau.');
+    }
+  }
+
+  @override
+  Stream<List<Inspection>> watchInspections() {
+    // Stream audits inspections and builds joining data
+    return supabase
+        .from('inspections')
+        .stream(primaryKey: ['id'])
+        .eq('company_id', companyId)
+        .order('created_at', ascending: false)
+        .asyncMap((rows) async {
+          // Stream does not fetch links by default, so we query the full data when there is a change.
+          return await getInspections();
+        });
+  }
+
+  @override
+  Future<void> deleteInspection(String id) async {
+    try {
+      await supabase.from('inspections').delete().eq('id', id).eq('company_id', companyId);
+    } on PostgrestException catch (e) {
+      throw AppException('Erreur base de données: ${e.message}');
+    } catch (e) {
+      throw AppException('Erreur de connexion. Vérifiez votre réseau.');
+    }
+  }
+
+  @override
+  Future<void> addInspection({
+    required String? vin,
+    required String? vesselId,
+    required VehicleType type,
+    required String? model,
+    required int? km,
+    required String? notes,
+    required Map<String, List<int>> photoData,
+    required String memberId,
+  }) async {
+    try {
+      final inspectionId = _generateUuid();
+      final Map<String, String> photoUrls = {};
+
+      for (var entry in photoData.entries) {
+        final key = entry.key;
+        final bytes = entry.value;
+        final path = '$companyId/$inspectionId/$key.jpg';
+
+        await supabase.storage
+            .from('inspection-photos')
+            .uploadBinary(
+              path,
+              Uint8List.fromList(bytes),
+              fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
+            );
+
+        final publicUrl = supabase.storage.from('inspection-photos').getPublicUrl(path);
+        photoUrls[key] = publicUrl;
+      }
+
+      await supabase.from('inspections').insert({
+        'id': inspectionId,
+        'company_id': companyId,
+        'vin': vin,
+        'vessel_id': vesselId,
+        'type': type == VehicleType.ancienne ? 'ancienne' : 'recente',
+        'model': model,
+        'km': km,
+        'notes': notes,
+        'photos': photoUrls,
+        'member_id': memberId,
+      });
+    } on PostgrestException catch (e) {
+      throw AppException('Erreur base de données: ${e.message}');
+    } catch (e) {
+      throw AppException('Erreur de connexion. Vérifiez votre réseau: $e');
+    }
+  }
+}

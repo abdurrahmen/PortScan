@@ -1,23 +1,31 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/kpi_card.dart';
 import '../../core/widgets/ps_app_bar.dart';
-import '../../core/widgets/ps_button.dart';
 import '../../core/widgets/ps_card.dart';
-import '../../data/mock_data.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import '../../core/widgets/ps_button.dart';
+import '../../core/providers/navigation_providers.dart';
+import '../../core/services/session_service.dart';
+import '../../data/repositories/vessel_repository.dart';
+import '../../data/repositories/inspection_repository.dart';
 import 'new_inspection_page.dart';
 import 'pre_capture_page.dart';
 
-class EmployeeHomePage extends StatelessWidget {
+class EmployeeHomePage extends ConsumerWidget {
   const EmployeeHomePage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final employee = MockData.members[1]; // Yacine Adli
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider);
+    final memberName = session?.memberName ?? 'Employé';
+    final memberId = session?.memberId ?? '';
+    final vesselsAsync = ref.watch(vesselsStreamProvider);
+    final inspectionsAsync = ref.watch(inspectionsStreamProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -33,43 +41,75 @@ class EmployeeHomePage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Bonjour, ${employee.name.split(' ')[0]}', style: AppTypography.heading20.copyWith(color: AppColors.textPrimary)),
+                  Text('Bonjour, ${memberName.split(' ').first}', style: AppTypography.heading20.copyWith(color: AppColors.textPrimary)),
                   const SizedBox(height: 4),
                   Text('15 Juin 2026', style: AppTypography.body14.copyWith(color: AppColors.textSecondary)),
                 ],
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
-            const KPICard(
-              value: 32,
-              label: 'Progression du jour',
-              ringValue: 0.65,
-              ringColor: AppColors.primary,
-              suffix: '/50',
+            inspectionsAsync.when(
+              data: (inspections) {
+                final myInspections = inspections.where((i) => i.memberId == memberId).toList();
+                final total = myInspections.length;
+                final ringValue = total == 0 ? 0.0 : (total / (total + 10)).clamp(0.0, 1.0);
+                return KPICard(
+                  value: total,
+                  label: 'Inspections du jour',
+                  ringValue: ringValue,
+                  ringColor: AppColors.primary,
+                );
+              },
+              loading: () => const KPICard(value: 0, label: 'Progression du jour', ringValue: 0.0, ringColor: AppColors.primary),
+              error: (_, __) => const KPICard(value: 0, label: 'Progression du jour', ringValue: 0.0, ringColor: AppColors.primary),
             ),
             const SizedBox(height: AppSpacing.base),
-            const KPICard(
-              value: 8,
-              label: 'Véhicules anciens (tous navires)',
-              showLinearProgress: true,
-              linearValue: 0.8,
-              suffix: '/10',
-              icon: LucideIcons.target,
+            GestureDetector(
+              onTap: () {
+                ref.read(employeeNavProvider.notifier).selectTab(1, searchFilterIndex: 2);
+              },
+              child: vesselsAsync.when(
+                data: (vessels) {
+                  final active = vessels.where((v) => v.status == 'actif');
+                  final expected = active.fold<int>(0, (s, v) => s + v.expectedAncienne);
+                  final found = active.fold<int>(0, (s, v) => s + v.foundAncienne);
+                  final pct = expected == 0 ? 0.0 : found / expected;
+                  return KPICard(
+                    value: found,
+                    label: 'Véhicules anciens (tous navires)',
+                    showLinearProgress: true,
+                    linearValue: pct,
+                    suffix: '/$expected',
+                    icon: LucideIcons.target,
+                  );
+                },
+                loading: () => const KPICard(value: 0, label: 'Véhicules anciens', showLinearProgress: true, linearValue: 0, suffix: '/0', icon: LucideIcons.target),
+                error: (_, __) => const KPICard(value: 0, label: 'Véhicules anciens', showLinearProgress: true, linearValue: 0, suffix: '/0', icon: LucideIcons.target),
+              ),
             ),
             const SizedBox(height: AppSpacing.xl),
             Text('Navires actifs', style: AppTypography.heading18.copyWith(color: AppColors.textPrimary)),
             const SizedBox(height: AppSpacing.md),
             SizedBox(
               height: 120,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: 3,
-                separatorBuilder: (context, index) => const SizedBox(width: AppSpacing.md),
-                itemBuilder: (context, index) {
-                  final vessel = MockData.vessels[index];
+              child: vesselsAsync.when(
+                data: (vessels) {
+                  final activeVessels = vessels.where((v) => v.status == 'actif').toList();
+                  return ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: activeVessels.length,
+                    separatorBuilder: (context, index) => const SizedBox(width: AppSpacing.md),
+                    itemBuilder: (context, index) {
+                      final vessel = activeVessels[index];
                   return SizedBox(
                     width: 240,
                     child: PSCard(
+                      onTap: () {
+                        ref.read(employeeNavProvider.notifier).selectTab(
+                          1,
+                          vesselFilterId: vessel.id,
+                        );
+                      },
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -85,26 +125,19 @@ class EmployeeHomePage extends StatelessWidget {
                         ],
                       ),
                     ),
-                  ).animate().fadeIn(duration: 200.ms, delay: (50 * index).ms).slideX(begin: 0.1, end: 0);
+                    ).animate().fadeIn(duration: 200.ms, delay: (50 * index).ms).slideX(begin: 0.1, end: 0);
+                    },
+                  );
                 },
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (_, __) => const SizedBox(),
               ),
             ),
             const SizedBox(height: AppSpacing.xxxl),
             PSButton(
-              label: 'Nouvelle inspection',
-              icon: LucideIcons.camera,
-              onPressed: () {
-                Navigator.of(context).push(MaterialPageRoute(
-                  builder: (ctx) => const NewInspectionPage(),
-                  fullscreenDialog: true,
-                ));
-              },
-            ),
-            const SizedBox(height: AppSpacing.md),
-            PSButton(
               label: 'Pré-capturer un véhicule',
               icon: LucideIcons.archive,
-              variant: PSButtonVariant.secondary,
+              variant: PSButtonVariant.primary,
               onPressed: () {
                 Navigator.of(context).push(MaterialPageRoute(
                   builder: (ctx) => const PreCapturePage(),

@@ -16,6 +16,8 @@ class ReserveItem {
   final String status; // "captured", "matched", "done"
   final String? linkedVesselName;
   final String? notes;
+  final String? categoryName;
+  final int? categoryColorIndex;
 
   ReserveItem({
     required this.id,
@@ -28,6 +30,8 @@ class ReserveItem {
     this.status = 'captured',
     this.linkedVesselName,
     this.notes,
+    this.categoryName,
+    this.categoryColorIndex,
   });
 }
 
@@ -118,6 +122,7 @@ class Vehicle {
   final String? foundByName;
   final String? foundTime;
   final String vesselId;
+  final bool urgent;
   Vehicle({
     required this.id,
     required this.vin,
@@ -128,6 +133,7 @@ class Vehicle {
     this.foundByName,
     this.foundTime,
     required this.vesselId,
+    this.urgent = false,
   });
 }
 
@@ -140,6 +146,7 @@ class Inspection {
   final String? categoryName;
   final int? categoryIndex;
   final String memberName;
+  final String memberId;
   final String timestamp;
   final String? notes;
   final List<String> photoUrls;
@@ -153,6 +160,7 @@ class Inspection {
     this.categoryName,
     this.categoryIndex,
     required this.memberName,
+    this.memberId = '',
     required this.timestamp,
     this.notes,
     this.photoUrls = const [],

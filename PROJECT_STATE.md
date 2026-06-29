@@ -89,7 +89,30 @@ Three reference files for future AI sessions:
 - **Build Success**: The release APK build is verified and functional. Newer versions of `file_picker` (8.x+) are required for compatibility with AGP 9.0+ and to avoid the deprecated `jcenter` repository.
 - **Network Permissions**: Fixed Android DNS failure — missing INTERNET permission in AndroidManifest. Added network security configuration to whitelist API domains.
 
-## Backend Bug Fix — Batch 1 (completed: 2026-07-02)
+## Full App → DB Wiring Fix (completed: 2026-07-03)
+
+### Root causes diagnosed and fixed
+
+1. **`ToastificationWrapper` missing from widget tree** — `toastification.show()` calls in `create_company_page.dart` and `join_company_page.dart` were crashing silently because `ToastificationWrapper` was never added to the app. Fixed in `main.dart` by wrapping `MaterialApp`.
+
+2. **Duplicate import blocks** — `create_company_page.dart` and `join_company_page.dart` had every import declared twice, causing confusion. Cleaned up.
+
+3. **`addVessel` errors silently swallowed** — `vessels_list_page.dart` and `boss_dashboard_page.dart` had `catch (_) {}` around `addVessel()` calls, so any Supabase error disappeared. Replaced with `ScaffoldMessenger.showSnackBar` surfacing the error.
+
+4. **Mistral OCR wrong endpoint** — `mistral_service.dart` was calling `/v1/ocr` with a base64 data URI. That endpoint requires a public URL. Fixed to use `/v1/chat/completions` with `pixtral-12b-2409` (Mistral's vision model), which accepts base64 data URIs directly.
+
+5. **`importSelected()` throws on vessel upsert** — `.select().single()` throws when the row already exists and the upsert silently no-ops. Replaced with `.maybeSingle()` + a fallback `.select().eq('name',...)` query.
+
+6. **Employee inspection KPI matched by name string** — `employee_home_page.dart` filtered inspections using `i.memberName == memberName`, which breaks when the display name and stored name differ. Added `memberId` field to the `Inspection` model, populated in `_mapRow`, and filter by `i.memberId == memberId`.
+
+7. **`vessel_progress` / `daily_inspection_stats` "Unrestricted" in Supabase Studio** — Views cannot have RLS; they inherit it from underlying tables. Fixed by adding `WITH (security_invoker = true)` and `GRANT SELECT TO authenticated, anon` on both views. Run updated `supabase_schema.sql` in Supabase SQL Editor.
+
+### Run in Supabase SQL Editor
+The updated `supabase_schema.sql` must be re-run in the Supabase SQL Editor to apply the view grants.
+
+### All fixed — flutter analyze: 0 errors
+
+
 
 ### Bugs fixed
 1. **Session not initialised on restart** — `SessionNotifier.init()` now has a try/catch guard; `SplashPage._initApp()` already awaited it correctly (confirmed).

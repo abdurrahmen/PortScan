@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -8,8 +9,9 @@ import '../../core/widgets/ps_button.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/ps_input.dart';
-import '../../data/mock_data.dart';
 import '../../data/models.dart';
+import '../../data/repositories/category_repository.dart';
+import '../../data/repositories/member_repository.dart';
 
 class TeamCategoriesPage extends StatelessWidget {
   const TeamCategoriesPage({super.key});
@@ -53,14 +55,14 @@ class TeamCategoriesPage extends StatelessWidget {
   }
 }
 
-class _CategoriesTab extends StatefulWidget {
+class _CategoriesTab extends ConsumerStatefulWidget {
   const _CategoriesTab();
 
   @override
-  State<_CategoriesTab> createState() => _CategoriesTabState();
+  ConsumerState<_CategoriesTab> createState() => _CategoriesTabState();
 }
 
-class _CategoriesTabState extends State<_CategoriesTab> {
+class _CategoriesTabState extends ConsumerState<_CategoriesTab> {
   void _showCategoryDialog([VehicleCategory? category]) {
     final nameCtrl = TextEditingController(text: category?.name);
     int selectedColor = category?.colorIndex ?? 0;
@@ -101,9 +103,26 @@ class _CategoriesTabState extends State<_CategoriesTab> {
             PSButton(
               label: 'Enregistrer',
               isSmall: true,
-              onPressed: () {
-                // Logic to save
-                Navigator.pop(context);
+              onPressed: () async {
+                final name = nameCtrl.text.trim();
+                if (name.isEmpty) return;
+                final repo = ref.read(categoryRepositoryProvider);
+                if (repo == null) return;
+                try {
+                  if (category == null) {
+                    await repo.addCategory(name, selectedColor, []);
+                  } else {
+                    await repo.updateCategory(category.id, name, selectedColor);
+                  }
+                  ref.invalidate(categoriesProvider);
+                  if (context.mounted) Navigator.pop(context);
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
+                    );
+                  }
+                }
               },
             ),
           ],
@@ -114,7 +133,8 @@ class _CategoriesTabState extends State<_CategoriesTab> {
 
   @override
   Widget build(BuildContext context) {
-    final categories = MockData.categories;
+    final categoriesAsync = ref.watch(categoriesProvider);
+    final categories = categoriesAsync.valueOrNull ?? [];
     return ListView.builder(
       padding: const EdgeInsets.all(AppSpacing.xl),
       itemCount: categories.length + 1,
@@ -177,52 +197,96 @@ class _CategoriesTabState extends State<_CategoriesTab> {
   }
 }
 
-class _TeamTab extends StatefulWidget {
+class _TeamTab extends ConsumerStatefulWidget {
   const _TeamTab();
 
   @override
-  State<_TeamTab> createState() => _TeamTabState();
+  ConsumerState<_TeamTab> createState() => _TeamTabState();
 }
 
-class _TeamTabState extends State<_TeamTab> {
+class _TeamTabState extends ConsumerState<_TeamTab> {
   void _showAddMemberDialog() {
     final nameCtrl = TextEditingController();
-    final emailCtrl = TextEditingController();
+    final pinCtrl = TextEditingController(text: '1234');
+    final selectedCatIds = <String>{};
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
         title: Text('Ajouter un membre', style: AppTypography.heading18),
-        content: Column(
+        content: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             PSInput(controller: nameCtrl, label: 'Nom complet', hint: 'Jean Dupont'),
             const SizedBox(height: AppSpacing.md),
-            PSInput(controller: emailCtrl, label: 'Email', hint: 'jean@example.com', keyboardType: TextInputType.emailAddress),
+            PSInput(controller: pinCtrl, label: 'Code PIN (4 chiffres)', hint: '1234', keyboardType: TextInputType.number, maxLength: 4),
             const SizedBox(height: AppSpacing.md),
             Text('Assigner des catégories', style: AppTypography.label.copyWith(color: AppColors.textSecondary)),
             const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: 8,
-              children: MockData.categories.map((c) => PSChip(label: c.name, variant: PSChipVariant.filter)).toList(),
-            ),
+            Consumer(builder: (ctx, cRef, _) {
+              final cats = cRef.watch(categoriesProvider).valueOrNull ?? [];
+              return Wrap(
+                spacing: 8,
+                children: cats.map((c) => PSChip(
+                  label: c.name,
+                  variant: PSChipVariant.filter,
+                  isActive: selectedCatIds.contains(c.id),
+                  onTap: () => setDialogState(() {
+                    if (selectedCatIds.contains(c.id)) {
+                      selectedCatIds.remove(c.id);
+                    } else {
+                      selectedCatIds.add(c.id);
+                    }
+                  }),
+                )).toList(),
+              );
+            }),
           ],
+        ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
           PSButton(
-            label: 'Inviter',
+            label: 'Créer',
             isSmall: true,
-            onPressed: () => Navigator.pop(context),
+            onPressed: () async {
+              final name = nameCtrl.text.trim();
+              final pin = pinCtrl.text.trim();
+              if (name.isEmpty || pin.length != 4) return;
+              final repo = ref.read(memberRepositoryProvider);
+              if (repo == null) return;
+              try {
+                await repo.addMember(
+                  name: name,
+                  role: UserRole.employee,
+                  pin: pin,
+                  avatarColorIndex: selectedCatIds.length % 6,
+                  categoryIds: selectedCatIds.toList(),
+                );
+                ref.invalidate(membersStreamProvider);
+                ref.invalidate(membersProvider);
+                if (context.mounted) Navigator.pop(context);
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
+                  );
+                }
+              }
+            },
           ),
         ],
+      ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final members = MockData.members;
+    final membersAsync = ref.watch(membersStreamProvider);
+    final members = membersAsync.valueOrNull ?? [];
     return ListView.builder(
       padding: const EdgeInsets.all(AppSpacing.xl),
       itemCount: members.length + 1,
@@ -263,21 +327,42 @@ class _TeamTabState extends State<_TeamTab> {
                         ],
                       ),
                       const SizedBox(height: AppSpacing.sm),
-                      Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        children: member.categoryIds.map((id) {
-                          final cat = MockData.categories.firstWhere((c) => c.id == id);
-                          return PSChip(label: cat.name, variant: PSChipVariant.category, categoryIndex: cat.colorIndex);
-                        }).toList(),
-                      ),
+                      Consumer(builder: (ctx, cRef, _) {
+                        final cats = cRef.watch(categoriesProvider).valueOrNull ?? [];
+                        return Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: member.categoryIds.map((id) {
+                            final cat = cats.firstWhere((c) => c.id == id, orElse: () => VehicleCategory(id: id, name: id, colorIndex: 0, keywords: []));
+                            return PSChip(label: cat.name, variant: PSChipVariant.category, categoryIndex: cat.colorIndex);
+                          }).toList(),
+                        );
+                      }),
                     ],
                   ),
                 ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Switch(value: true, onChanged: (v) {}),
+                    Switch(
+                      value: true,
+                      onChanged: (v) async {
+                        if (!v) {
+                          final repo = ref.read(memberRepositoryProvider);
+                          if (repo == null) return;
+                          try {
+                            await repo.setMemberActive(member.id, false);
+                            ref.invalidate(membersProvider);
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
+                              );
+                            }
+                          }
+                        }
+                      },
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     Row(
                       children: [

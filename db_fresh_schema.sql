@@ -517,18 +517,20 @@ BEGIN
 END $$;
 
 -- The app uses anonymous Supabase auth (signInAnonymously).
--- All authenticated users (anonymous or regular) get full access.
--- Company isolation is handled in the application layer (companyId guard).
-CREATE POLICY "allow_authenticated" ON public.companies           FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "allow_authenticated" ON public.members             FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "allow_authenticated" ON public.vehicle_categories  FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "allow_authenticated" ON public.member_categories   FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "allow_authenticated" ON public.vessels             FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "allow_authenticated" ON public.vehicles            FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "allow_authenticated" ON public.inspections         FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "allow_authenticated" ON public.reserve_inspections FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "allow_authenticated" ON public.chat_channels       FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "allow_authenticated" ON public.chat_messages       FOR ALL TO authenticated USING (true) WITH CHECK (true);
+-- All authenticated AND anon users get full access.
+-- anon is included because signInAnonymously may not have completed
+-- before the first write fires on app startup.
+-- Company isolation is enforced in the application layer (companyId guard).
+CREATE POLICY "allow_authenticated" ON public.companies           FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+CREATE POLICY "allow_authenticated" ON public.members             FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+CREATE POLICY "allow_authenticated" ON public.vehicle_categories  FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+CREATE POLICY "allow_authenticated" ON public.member_categories   FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+CREATE POLICY "allow_authenticated" ON public.vessels             FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+CREATE POLICY "allow_authenticated" ON public.vehicles            FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+CREATE POLICY "allow_authenticated" ON public.inspections         FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+CREATE POLICY "allow_authenticated" ON public.reserve_inspections FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+CREATE POLICY "allow_authenticated" ON public.chat_channels       FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+CREATE POLICY "allow_authenticated" ON public.chat_messages       FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
 
 -- ────────────────────────────────────────────────────────────
 -- 8. REALTIME SUBSCRIPTIONS

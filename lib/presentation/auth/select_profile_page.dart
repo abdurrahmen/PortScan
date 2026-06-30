@@ -1,20 +1,48 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
-import '../../data/mock_data.dart';
+import '../../core/services/session_service.dart';
+import '../../data/repositories/member_repository.dart';
 import '../../data/models.dart';
 
+final selectProfileCompanyProvider = FutureProvider<String>((ref) async {
+  final session = ref.watch(sessionProvider);
+  if (session == null || session.companyId.isEmpty) return 'Entreprise';
+  
+  try {
+    final supabase = Supabase.instance.client;
+    final res = await supabase
+        .from('companies')
+        .select('name')
+        .eq('id', session.companyId)
+        .maybeSingle();
+    return res?['name'] as String? ?? 'Entreprise';
+  } catch (_) {
+    return 'PortScan';
+  }
+});
+
+final selectProfileMembersProvider = FutureProvider<List<Member>>((ref) async {
+  final session = ref.watch(sessionProvider);
+  if (session == null || session.companyId.isEmpty) return [];
+  final repo = ref.watch(memberRepositoryProvider);
+  if (repo == null) return [];
+  return repo.getMembers();
+});
+
 /// A5 — Select Profile: grid of member cards.
-class SelectProfilePage extends StatelessWidget {
+class SelectProfilePage extends ConsumerWidget {
   const SelectProfilePage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final members = MockData.members;
-    final company = MockData.company;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final companyAsync = ref.watch(selectProfileCompanyProvider);
+    final membersAsync = ref.watch(membersStreamProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -24,13 +52,29 @@ class SelectProfilePage extends StatelessWidget {
           child: Column(
             children: [
               const SizedBox(height: AppSpacing.xxl),
-              Text(
-                company.name,
-                style: AppTypography.heading24.copyWith(color: AppColors.textPrimary),
+              companyAsync.when(
+                data: (name) => Text(
+                  name,
+                  style: AppTypography.heading24.copyWith(color: AppColors.textPrimary),
+                ),
+                error: (e, __) => Text(
+                  'PortScan',
+                  style: AppTypography.heading24.copyWith(color: AppColors.textPrimary),
+                ),
+                loading: () => const SizedBox(
+                  height: 24,
+                  width: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
               ),
               const SizedBox(height: AppSpacing.sm),
               GestureDetector(
-                onTap: () => Navigator.of(context).pushReplacementNamed('/welcome'),
+                onTap: () async {
+                  await ref.read(sessionProvider.notifier).logout();
+                  if (context.mounted) {
+                    Navigator.of(context).pushReplacementNamed('/welcome');
+                  }
+                },
                 child: Text(
                   'Changer d\'entreprise',
                   style: AppTypography.body14.copyWith(color: AppColors.primary),
@@ -43,23 +87,44 @@ class SelectProfilePage extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xl),
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final crossAxisCount = constraints.maxWidth > 600 ? 4 : 2;
-                    return GridView.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: crossAxisCount,
-                        crossAxisSpacing: AppSpacing.base,
-                        mainAxisSpacing: AppSpacing.base,
-                        childAspectRatio: 0.85,
-                      ),
-                      itemCount: members.length,
-                      itemBuilder: (context, i) {
-                        final member = members[i];
-                        return _ProfileCard(member: member, index: i);
+                child: membersAsync.when(
+                  data: (members) {
+                    if (members.isEmpty) {
+                      return Center(
+                        child: Text(
+                          'Aucun membre trouvé.',
+                          style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
+                        ),
+                      );
+                    }
+                    return LayoutBuilder(
+                      builder: (context, constraints) {
+                        final crossAxisCount = constraints.maxWidth > 600 ? 4 : 2;
+                        return GridView.builder(
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: crossAxisCount,
+                            crossAxisSpacing: AppSpacing.base,
+                            mainAxisSpacing: AppSpacing.base,
+                            childAspectRatio: 0.85,
+                          ),
+                          itemCount: members.length,
+                          itemBuilder: (context, i) {
+                            final member = members[i];
+                            return _ProfileCard(member: member, index: i);
+                          },
+                        );
                       },
                     );
                   },
+                  error: (err, _) => Center(
+                    child: Text(
+                      'Erreur de chargement: $err',
+                      style: AppTypography.body14.copyWith(color: AppColors.error),
+                    ),
+                  ),
+                  loading: () => const Center(
+                    child: CircularProgressIndicator(),
+                  ),
                 ),
               ),
             ],

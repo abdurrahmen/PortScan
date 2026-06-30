@@ -43,16 +43,23 @@ void main() async {
     final supabase = Supabase.instance.client;
     if (supabase.auth.currentSession == null) {
       await supabase.auth.signInAnonymously();
+      if (kDebugMode) {
+        debugPrint('[AUTH] Anonymous session: ${Supabase.instance.client.auth.currentSession?.user.id}');
+      }
     }
   } catch (e) {
     if (kDebugMode) {
-      debugPrint('Supabase initialisation failed: $e');
+      debugPrint('[AUTH] Supabase init/auth FAILED: $e');
     }
+    // Do not rethrow — app can still show the welcome screen offline.
   }
 
-  // Google Fonts runtime fetching is enabled (default).
-  // Fonts are fetched on first launch and cached permanently on device.
-  // For fully offline use, bundle fonts in assets/fonts/ and set allowRuntimeFetching = false.
+  // On web, Google Fonts network calls can hang before the widget tree renders,
+  // causing a white screen. Disable runtime fetching on web; fonts fall back to
+  // system defaults. On Android/iOS the cache works fine so we allow fetching.
+  if (kIsWeb) {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  }
 
   // Surface Flutter framework errors
   FlutterError.onError = (details) {

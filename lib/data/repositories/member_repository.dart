@@ -16,6 +16,48 @@ final memberRepositoryProvider = Provider<MemberRepository?>((ref) {
   );
 });
 
+// StreamProvider: auto-refreshes whenever the members table changes.
+// Used by the team tab so new members appear without manual invalidation.
+final membersStreamProvider = StreamProvider<List<Member>>((ref) {
+  final companyId = companyIdFromSession(ref.watch(sessionProvider));
+  if (companyId == null) return Stream.value([]);
+  return supabaseClient
+      .from('members')
+      .stream(primaryKey: ['id'])
+      .eq('company_id', companyId)
+      .order('name')
+      .asyncMap((rows) async {
+        final List<Member> result = [];
+        for (var row in rows) {
+          if (row['active'] != true) continue;
+          final memberId = row['id'] as String;
+          final List<dynamic> catList = (row['member_categories'] as List<dynamic>?) ?? [];
+          // member_categories is not returned by stream — fetch separately
+          List<String> categoryIds = [];
+          try {
+            final catData = await supabaseClient
+                .from('member_categories')
+                .select('category_id')
+                .eq('member_id', memberId);
+            categoryIds = (catData as List).map((c) => c['category_id'] as String).toList();
+          } catch (_) {}
+
+          result.add(Member(
+            id: memberId,
+            name: row['name'] as String,
+            role: row['role'] == 'boss' ? UserRole.boss : UserRole.employee,
+            avatarColorIndex: row['avatar_color_index'] as int? ?? 0,
+            categoryIds: categoryIds,
+            todayCount: 0,
+            weekCount: 0,
+            monthCount: 0,
+          ));
+        }
+        return result;
+      });
+});
+
+// FutureProvider: used where inspection counts per member are needed (dashboard team widget).
 final membersProvider = FutureProvider<List<Member>>((ref) async {
   try {
     ref.watch(inspectionsStreamProvider);

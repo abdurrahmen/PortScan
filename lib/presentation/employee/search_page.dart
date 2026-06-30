@@ -1,25 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/providers/navigation_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_chip.dart';
+import '../../core/widgets/ps_empty_state.dart';
 import '../../core/widgets/ps_input.dart';
-import '../../core/widgets/ps_vin_display.dart';
-import '../../data/mock_data.dart';
+import '../../core/widgets/ps_vin_chip.dart';
+import '../../core/widgets/vehicle_detail_sheet.dart';
+import '../../core/widgets/highlighted_text.dart';
+import '../../core/services/session_service.dart';
 import '../../data/models.dart';
+import '../../data/repositories/vehicle_repository.dart';
+import '../../data/repositories/vessel_repository.dart';
+import '../../data/repositories/member_repository.dart';
+import '../../data/repositories/category_repository.dart';
+import 'pending_vehicle_action_sheet.dart';
 
-class SearchPage extends StatefulWidget {
+class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key});
 
   @override
-  State<SearchPage> createState() => _SearchPageState();
+  ConsumerState<SearchPage> createState() => _SearchPageState();
 }
 
-class _SearchPageState extends State<SearchPage> {
-  int _activeFilter = 0; // 0: Assigned, 1: Tous, 2: En attente, 3: Trouvés
+class _SearchPageState extends ConsumerState<SearchPage> {
+  int _activeFilter = 1; // default: Tous — shows all vehicles immediately
   final _searchCtrl = TextEditingController();
+  String? _vesselFilterId;
 
   @override
   void dispose() {
@@ -27,181 +38,258 @@ class _SearchPageState extends State<SearchPage> {
     super.dispose();
   }
 
-  Widget _highlightText(String text, String query) {
-    if (query.isEmpty || !text.toLowerCase().contains(query.toLowerCase())) {
-      return Text(text, style: AppTypography.body14.copyWith(color: AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis);
+  List<Vehicle> _applyFilters({
+    required List<Vehicle> allVehicles,
+    required List<String> categoryIds,
+  }) {
+    var displayed = allVehicles;
+
+    if (_vesselFilterId != null) {
+      displayed = displayed.where((v) => v.vesselId == _vesselFilterId).toList();
     }
 
-    final matches = query.toLowerCase().allMatches(text.toLowerCase());
-    if (matches.isEmpty) {
-      return Text(text, style: AppTypography.body14.copyWith(color: AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis);
-    }
-
-    List<TextSpan> spans = [];
-    int start = 0;
-    for (var match in matches) {
-      if (match.start > start) {
-        spans.add(TextSpan(text: text.substring(start, match.start)));
-      }
-      spans.add(TextSpan(
-        text: text.substring(match.start, match.end),
-        style: const TextStyle(backgroundColor: Color(0xFFFFF176), color: Colors.black, fontWeight: FontWeight.bold),
-      ));
-      start = match.end;
-    }
-    if (start < text.length) {
-      spans.add(TextSpan(text: text.substring(start)));
-    }
-
-    return RichText(
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      text: TextSpan(
-        style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
-        children: spans,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final employee = MockData.members[1];
-    final query = _searchCtrl.text.toLowerCase();
-    
-    List<Vehicle> allVehicules = MockData.vessels.expand((v) => v.vehicles).toList();
-
-    List<Vehicle> displayed = allVehicules;
-    
-    // Apply status/category filter
     if (_activeFilter == 0) {
-      displayed = allVehicules.where((v) => employee.categoryIds.contains(v.categoryId)).toList();
+      // "Mes catégories" — only show if the employee actually has categories assigned.
+      // If no categories are assigned yet, show everything so the list isn't empty.
+      if (categoryIds.isNotEmpty) {
+        displayed = displayed.where((v) => v.categoryId != null && categoryIds.contains(v.categoryId)).toList();
+      }
     } else if (_activeFilter == 2) {
-      displayed = allVehicules.where((v) => v.status == VehicleStatus.enAttente).toList();
+      displayed = displayed.where((v) => v.status == VehicleStatus.enAttente).toList();
     } else if (_activeFilter == 3) {
-      displayed = allVehicules.where((v) => v.status == VehicleStatus.trouve).toList();
+      displayed = displayed.where((v) => v.status == VehicleStatus.trouve).toList();
     }
+    // _activeFilter == 1 → "Tous": no additional filter
 
-    // Apply search filter
+    final query = _searchCtrl.text.toLowerCase();
     if (query.isNotEmpty) {
-      displayed = displayed.where((v) => 
-        v.vin.toLowerCase().contains(query) || 
+      displayed = displayed.where((v) =>
+        v.vin.toLowerCase().contains(query) ||
         v.model.toLowerCase().contains(query)
       ).toList();
     }
 
-    // Group by vessel
-    final Map<String, List<Vehicle>> groupedByVessel = {};
-    for (var v in displayed) {
-      groupedByVessel.putIfAbsent(v.vesselId, () => []).add(v);
+    return displayed;
+  }
+
+  int _categoryColorIndex(String? categoryId, List<VehicleCategory> categories) {
+    if (categoryId == null) return 0;
+    final cat = categories.where((c) => c.id == categoryId).isEmpty
+        ? null
+        : categories.firstWhere((c) => c.id == categoryId);
+    return cat?.colorIndex ?? 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final navState = ref.watch(employeeNavProvider);
+    if (navState.searchFilterIndex != null || navState.vesselFilterId != null) {
+      if (navState.searchFilterIndex != null) {
+        _activeFilter = navState.searchFilterIndex!;
+      }
+      if (navState.vesselFilterId != null) {
+        _vesselFilterId = navState.vesselFilterId;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(employeeNavProvider.notifier).clearSearchFilter();
+      });
     }
 
-    final found = displayed.where((v) => v.status == VehicleStatus.trouve).length;
-    final pending = displayed.length - found;
+    final session = ref.watch(sessionProvider);
+    final vehiclesAsync = ref.watch(vehiclesStreamProvider);
+    final vesselsAsync = ref.watch(vesselsStreamProvider);
+    final membersAsync = ref.watch(membersStreamProvider);
+    final categoriesAsync = ref.watch(categoriesProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: const PSAppBar(title: 'Rechercher'),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.base),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                PSSearchBar(
-                  controller: _searchCtrl,
-                  hint: 'Rechercher un VIN ou Modèle',
-                  onChanged: (v) => setState(() {}),
-                ),
-                const SizedBox(height: AppSpacing.base),
-                SizedBox(
-                  height: 32,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      _buildFilter(0, 'Mes catégories'),
-                      const SizedBox(width: 8),
-                      _buildFilter(1, 'Tous'),
-                      const SizedBox(width: 8),
-                      _buildFilter(2, 'En attente'),
-                      const SizedBox(width: 8),
-                      _buildFilter(3, 'Trouvés'),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.base),
-                Text(
-                  '${displayed.length} véhicules · $found trouvés · $pending en attente',
-                  style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          const Divider(),
-          Expanded(
-            child: ListView.builder(
-              itemCount: groupedByVessel.length,
-              itemBuilder: (context, index) {
-                final vesselId = groupedByVessel.keys.elementAt(index);
-                final vehicles = groupedByVessel[vesselId]!;
-                final vessel = MockData.vessels.firstWhere((v) => v.id == vesselId);
-                final vFound = vehicles.where((v) => v.status == VehicleStatus.trouve).length;
+      body: vehiclesAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, _) => PSEmptyState(
+          icon: LucideIcons.wifiOff,
+          title: 'Erreur de chargement',
+          subtitle: err.toString(),
+          actionLabel: 'Réessayer',
+          onAction: () => ref.invalidate(vehiclesStreamProvider),
+        ),
+        data: (allVehicles) {
+          final members = membersAsync.valueOrNull ?? [];
+          final categories = categoriesAsync.valueOrNull ?? [];
+          final vessels = vesselsAsync.valueOrNull ?? [];
 
-                return Column(
+          final currentMember = _findMember(members, session?.memberId);
+          final categoryIds = currentMember?.categoryIds ?? [];
+
+          final displayed = _applyFilters(allVehicles: allVehicles, categoryIds: categoryIds);
+
+          String? vesselFilterName;
+          if (_vesselFilterId != null) {
+            vesselFilterName = _findVessel(vessels, _vesselFilterId)?.name ?? _vesselFilterId;
+          }
+
+          final groupedByVessel = <String, List<Vehicle>>{};
+          for (var v in displayed) {
+            groupedByVessel.putIfAbsent(v.vesselId, () => []).add(v);
+          }
+
+          final found = displayed.where((v) => v.status == VehicleStatus.trouve).length;
+          final pending = displayed.length - found;
+
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.base),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.lg, AppSpacing.base, AppSpacing.sm),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    PSSearchBar(
+                      controller: _searchCtrl,
+                      hint: 'Rechercher un VIN ou Modèle',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: AppSpacing.base),
+                    if (vesselFilterName != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.base),
+                        child: Row(
+                          children: [
+                            Icon(LucideIcons.ship, size: 14, color: AppColors.primary),
+                            const SizedBox(width: 6),
+                            Text('Navire : ', style: AppTypography.body13.copyWith(color: AppColors.textSecondary)),
+                            Text(vesselFilterName, style: AppTypography.label.copyWith(color: AppColors.primary)),
+                            const SizedBox(width: 8),
+                            GestureDetector(
+                              onTap: () => setState(() => _vesselFilterId = null),
+                              child: Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(
+                                  color: AppColors.border,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(LucideIcons.x, size: 12, color: AppColors.textSecondary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    SizedBox(
+                      height: 32,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
                         children: [
-                          Text(vessel.name.toUpperCase(), style: AppTypography.sectionHeader.copyWith(color: AppColors.textSecondary)),
-                          Text('$vFound/${vehicles.length}', style: AppTypography.sectionHeader.copyWith(color: AppColors.textSecondary)),
+                          _buildFilter(0, 'Mes catégories'),
+                          const SizedBox(width: 8),
+                          _buildFilter(1, 'Tous'),
+                          const SizedBox(width: 8),
+                          _buildFilter(2, 'En attente'),
+                          const SizedBox(width: 8),
+                          _buildFilter(3, 'Trouvés'),
                         ],
                       ),
                     ),
-                    ...vehicles.map((v) {
-                      return Container(
-                        color: AppColors.surface,
-                        child: Column(
-                          children: [
-                            ListTile(
-                              title: Row(
-                                children: [
-                                  PSVinDisplay(vin: v.vin, isSmall: true, query: _searchCtrl.text),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  Expanded(child: _highlightText(v.model, _searchCtrl.text)),
-                                ],
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (v.categoryId != null) ...[
-                                    PSChip(label: 'Cat', variant: PSChipVariant.category, categoryIndex: int.parse(v.categoryId!.substring(1))),
-                                    const SizedBox(width: 8),
-                                  ],
-                                  if (v.status == VehicleStatus.trouve)
-                                    Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 20)
-                                  else
-                                    Icon(LucideIcons.clock, color: AppColors.warning, size: 20),
-                                ],
-                              ),
-                            ),
-                            const Divider(height: 1),
-                          ],
-                        ),
-                      );
-                    }).toList(),
+                    const SizedBox(height: AppSpacing.base),
+                    Text(
+                      '${displayed.length} véhicules · $found trouvés · $pending en attente',
+                      style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
+                    ),
                   ],
-                );
-              },
-            ),
-          ),
-        ],
+                ),
+              ),
+              const Divider(),
+              Expanded(
+                child: displayed.isEmpty
+                    ? PSEmptyState(
+                        icon: LucideIcons.search,
+                        title: 'Aucun véhicule',
+                        subtitle: 'Modifiez vos filtres ou importez des VINs depuis le tableau de bord patron.',
+                      )
+                    : ListView.builder(
+                        itemCount: groupedByVessel.length,
+                        itemBuilder: (context, index) {
+                          final vesselId = groupedByVessel.keys.elementAt(index);
+                          final vehicles = groupedByVessel[vesselId]!;
+                          final vessel = _findVessel(vessels, vesselId);
+                          final vesselName = vessel?.name ?? 'Navire';
+                          final vFound = vehicles.where((v) => v.status == VehicleStatus.trouve).length;
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.lg, AppSpacing.base, AppSpacing.sm),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(vesselName.toUpperCase(), style: AppTypography.sectionHeader.copyWith(color: AppColors.textSecondary)),
+                                    Text('$vFound/${vehicles.length}', style: AppTypography.sectionHeader.copyWith(color: AppColors.textSecondary)),
+                                  ],
+                                ),
+                              ),
+                              ...vehicles.map((v) {
+                                final catIndex = _categoryColorIndex(v.categoryId, categories);
+                                return Container(
+                                  color: AppColors.surface,
+                                  child: Column(
+                                    children: [
+                                      ListTile(
+                                        onTap: () {
+                                          if (v.status == VehicleStatus.enAttente) {
+                                            PendingVehicleActionSheet.show(context, vehicle: v);
+                                          } else {
+                                            VehicleDetailSheet.show(context, vehicle: v);
+                                          }
+                                        },
+                                        title: Row(
+                                          children: [
+                                            PsVinChip(
+                                              vin: v.vin,
+                                              onInfoTap: () => VehicleDetailSheet.show(context, vehicle: v),
+                                            ),
+                                            const SizedBox(width: AppSpacing.sm),
+                                            Expanded(
+                                              child: HighlightedText(
+                                                text: v.model,
+                                                query: _searchCtrl.text,
+                                                style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        trailing: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (v.categoryId != null) ...[
+                                              PSChip(label: 'Cat', variant: PSChipVariant.category, categoryIndex: catIndex),
+                                              const SizedBox(width: 8),
+                                            ],
+                                            if (v.urgent && v.status == VehicleStatus.enAttente)
+                                              Icon(LucideIcons.alertTriangle, color: AppColors.error, size: 18),
+                                            if (v.status == VehicleStatus.trouve)
+                                              Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 20)
+                                            else
+                                              Icon(LucideIcons.clock, color: AppColors.warning, size: 20),
+                                          ],
+                                        ),
+                                      ),
+                                      const Divider(height: 1),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
-
 
   Widget _buildFilter(int index, String label) {
     return PSChip(
@@ -210,5 +298,21 @@ class _SearchPageState extends State<SearchPage> {
       isActive: _activeFilter == index,
       onTap: () => setState(() => _activeFilter = index),
     );
+  }
+
+  Member? _findMember(List<Member> members, String? id) {
+    if (id == null) return null;
+    for (final m in members) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  Vessel? _findVessel(List<Vessel> vessels, String? id) {
+    if (id == null) return null;
+    for (final v in vessels) {
+      if (v.id == id) return v;
+    }
+    return null;
   }
 }

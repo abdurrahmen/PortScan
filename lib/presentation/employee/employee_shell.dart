@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/ps_nav.dart';
-import '../../data/mock_data.dart';
+import '../../core/providers/navigation_providers.dart';
+import '../../core/services/session_service.dart';
+import '../../data/repositories/chat_repository.dart';
+import '../../features/chat/screens/chat_list_screen.dart';
+import '../../features/import/screens/import_screen.dart';
 import 'employee_home_page.dart';
 import 'history_page.dart';
 import 'new_inspection_page.dart';
@@ -10,42 +15,47 @@ import 'profile_page.dart';
 import 'search_page.dart';
 import 'my_reserve_page.dart';
 
-class EmployeeShell extends StatefulWidget {
+class EmployeeShell extends ConsumerStatefulWidget {
   const EmployeeShell({super.key});
 
   @override
-  State<EmployeeShell> createState() => _EmployeeShellState();
+  ConsumerState<EmployeeShell> createState() => _EmployeeShellState();
 }
 
-class _EmployeeShellState extends State<EmployeeShell> {
-  int _currentIndex = 0;
-
-  final List<Widget> _pages = [
-    const EmployeeHomePage(),
-    const SearchPage(),
-    const MyReservePage(),
-    const HistoryPage(),
-    const ProfilePage(),
-  ];
-
+class _EmployeeShellState extends ConsumerState<EmployeeShell> {
   @override
   Widget build(BuildContext context) {
-    final employee = MockData.members[1]; // Yacine Adli
+    final session = ref.watch(sessionProvider);
+    final memberId = session?.memberId ?? '';
+    final memberName = session?.memberName ?? 'Employé';
+    final nav = ref.watch(employeeNavProvider);
+    final unreadCount = ref.watch(unreadMessagesCountProvider(memberId));
+
+    final pages = [
+      const EmployeeHomePage(),   // 0 — Accueil
+      const SearchPage(),          // 1 — Rechercher
+      const ImportScreen(),        // 2 — Importer
+      ChatListScreen(currentMemberId: memberId), // 3 — Messages
+      const MyReservePage(),       // 4 — Ma Réserve
+      const HistoryPage(),         // 5 — Historique
+      const ProfilePage(),         // 6 — Profil
+    ];
 
     return PSAdaptiveNav(
-      items: const [
-        PSNavItem(icon: LucideIcons.home, label: 'Accueil', section: 'Principal'),
-        PSNavItem(icon: LucideIcons.search, label: 'Rechercher', section: 'Principal'),
-        PSNavItem(icon: LucideIcons.archive, label: 'Ma Réserve', section: 'Inspections'),
-        PSNavItem(icon: LucideIcons.history, label: 'Historique', section: 'Inspections'),
-        PSNavItem(icon: LucideIcons.userCircle, label: 'Profil', section: 'Compte'),
+      items: [
+        const PSNavItem(icon: LucideIcons.home, label: 'Accueil', section: 'Principal'),
+        const PSNavItem(icon: LucideIcons.search, label: 'Rechercher', section: 'Principal'),
+        const PSNavItem(icon: LucideIcons.sparkles, label: 'Importer', section: 'Principal'),
+        PSNavItem(icon: LucideIcons.messageSquare, label: 'Messages', section: 'Principal', badgeCount: unreadCount),
+        const PSNavItem(icon: LucideIcons.archive, label: 'Ma Réserve', section: 'Inspections'),
+        const PSNavItem(icon: LucideIcons.history, label: 'Historique', section: 'Inspections'),
+        const PSNavItem(icon: LucideIcons.userCircle, label: 'Profil', section: 'Compte'),
       ],
-      currentIndex: _currentIndex,
-      onIndexChanged: (i) => setState(() => _currentIndex = i),
-      userName: employee.name,
+      currentIndex: nav.tabIndex,
+      onIndexChanged: (i) => ref.read(employeeNavProvider.notifier).selectTab(i),
+      userName: memberName,
       roleLabel: 'Employé(e)',
       onLogout: () {
-        // Clear local state if needed and return to welcome
         Navigator.of(context).pushReplacementNamed('/');
       },
       floatingActionButton: FloatingActionButton.extended(
@@ -59,7 +69,7 @@ class _EmployeeShellState extends State<EmployeeShell> {
         icon: const Icon(LucideIcons.camera, color: Colors.white),
         label: const Text('Nouvelle inspection', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
-      body: _pages[_currentIndex],
+      body: pages[nav.tabIndex],
     );
   }
 }

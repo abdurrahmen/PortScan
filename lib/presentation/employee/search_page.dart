@@ -234,11 +234,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                     children: [
                                       ListTile(
                                         onTap: () {
-                                          if (v.status == VehicleStatus.enAttente) {
-                                            PendingVehicleActionSheet.show(context, vehicle: v);
-                                          } else {
-                                            VehicleDetailSheet.show(context, vehicle: v);
-                                          }
+                                          // Always show the action sheet — quick status buttons work for any state
+                                          PendingVehicleActionSheet.show(context, vehicle: v);
                                         },
                                         title: Row(
                                           children: [

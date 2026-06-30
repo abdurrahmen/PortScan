@@ -89,6 +89,31 @@ Three reference files for future AI sessions:
 - **Build Success**: The release APK build is verified and functional. Newer versions of `file_picker` (8.x+) are required for compatibility with AGP 9.0+ and to avoid the deprecated `jcenter` repository.
 - **Network Permissions**: Fixed Android DNS failure — missing INTERNET permission in AndroidManifest. Added network security configuration to whitelist API domains.
 
+## Clean DB Reset (completed: 2026-07-03)
+
+### Why
+Multiple incremental patches had left the schema inconsistent with the Flutter code. A full wipe and fresh start was the right call.
+
+### How to apply
+
+**Step 1 — Wipe** (Supabase SQL Editor):
+Paste and run `db_wipe.sql` — drops all tables, views, functions, triggers, policies, storage objects.
+
+**Step 2 — Fresh schema** (Supabase SQL Editor):
+Paste and run `db_fresh_schema.sql` — creates everything from scratch, perfectly matching the Flutter repositories.
+
+### What the fresh schema contains
+- Tables: `companies`, `members`, `vehicle_categories`, `member_categories`, `vessels`, `vehicles`, `inspections`, `reserve_inspections`, `chat_channels`, `chat_messages`
+- Views: `vessel_progress` (with `security_invoker = true` + GRANT), `daily_inspection_stats`
+- RPCs: `create_company_with_boss`, `create_member`, `verify_member_pin`, `set_member_pin`, `get_or_create_direct_channel`, `mark_messages_read`, `match_reserve_on_import`
+- Triggers: inspection insert/delete, vessel completion check, member activity update
+- RLS: `allow_authenticated` on all tables (anonymous auth model)
+- Realtime: all 7 tables subscribed
+- Storage: `inspection-photos` bucket with public read + authenticated upload/delete
+
+### Flutter code status (flutter analyze: 0 errors)
+All repositories match the schema exactly. No further code changes needed after applying the fresh schema.
+
 ## Full App → DB Wiring Fix (completed: 2026-07-03)
 
 ### Root causes diagnosed and fixed

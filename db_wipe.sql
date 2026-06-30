@@ -61,16 +61,17 @@ BEGIN
   END LOOP;
 END $$;
 
--- 6. Clean up storage objects in inspection-photos bucket
-DELETE FROM storage.objects WHERE bucket_id = 'inspection-photos';
-
--- 7. Drop storage policies for inspection-photos
+-- 6. Storage policies (these CAN be dropped via SQL)
 DROP POLICY IF EXISTS "public_read_photos"  ON storage.objects;
 DROP POLICY IF EXISTS "auth_upload_photos"  ON storage.objects;
 DROP POLICY IF EXISTS "auth_delete_photos"  ON storage.objects;
 
--- 8. Delete the bucket itself
-DELETE FROM storage.buckets WHERE id = 'inspection-photos';
+-- NOTE: Storage objects and buckets cannot be deleted via SQL.
+-- Supabase blocks direct DELETE on storage.objects and storage.buckets.
+-- To clear the inspection-photos bucket:
+--   Dashboard → Storage → inspection-photos → select all → Delete
+-- Or just leave it — the fresh schema re-creates the bucket policies on top of
+-- the existing bucket, which is safe (ON CONFLICT DO NOTHING).
 
 -- Done. Public schema is now empty.
 -- Run db_fresh_schema.sql next.

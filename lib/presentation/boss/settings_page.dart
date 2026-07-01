@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_input.dart';
-import '../../core/widgets/ps_vin_display.dart';
-import '../../data/mock_data.dart';
+import '../../core/widgets/ps_vin_chip.dart';
+import '../../core/services/session_service.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider);
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: const PSAppBar(title: 'Paramètres'),
@@ -26,16 +30,35 @@ class SettingsPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(MockData.company.name, style: AppTypography.heading18.copyWith(color: AppColors.textPrimary)),
+                Text(session?.displayCompanyName ?? 'Mon entreprise', style: AppTypography.heading18.copyWith(color: AppColors.textPrimary)),
                 const SizedBox(height: AppSpacing.md),
                 Text('Code d\'invitation', style: AppTypography.label.copyWith(color: AppColors.textSecondary)),
                 const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
-                    PSVinDisplay(vin: MockData.company.joinCode),
+                    PsVinChip(vin: session?.joinCode ?? '------'),
                     const Spacer(),
-                    IconButton(icon: const Icon(LucideIcons.copy, size: 20), onPressed: () {}),
-                    IconButton(icon: const Icon(LucideIcons.share2, size: 20), onPressed: () {}),
+                    IconButton(
+                      icon: const Icon(LucideIcons.copy, size: 20),
+                      onPressed: () {
+                        final code = session?.joinCode ?? '';
+                        if (code.isNotEmpty) {
+                          Clipboard.setData(ClipboardData(text: code));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Code copié')),
+                          );
+                        }
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(LucideIcons.share2, size: 20),
+                      onPressed: () {
+                        final code = session?.joinCode ?? '';
+                        if (code.isNotEmpty) {
+                          Share.share('Rejoignez mon entreprise sur PortScan avec le code : $code');
+                        }
+                      },
+                    ),
                   ],
                 ),
               ],

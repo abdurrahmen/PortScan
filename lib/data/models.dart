@@ -123,6 +123,7 @@ class Vehicle {
   final String? foundTime;
   final String vesselId;
   final bool urgent;
+  final String? transiteur; // Name of the vehicle's transitaire/agent
   Vehicle({
     required this.id,
     required this.vin,
@@ -134,6 +135,7 @@ class Vehicle {
     this.foundTime,
     required this.vesselId,
     this.urgent = false,
+    this.transiteur,
   });
 }
 

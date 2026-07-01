@@ -1,6 +1,7 @@
 import 'models.dart';
 
-/// Static mock data for all screens — UI demo only.
+/// Static mock data — **widget tests only**. Production code uses Supabase repositories.
+/// Do not reference MockData from presentation screens.
 class MockData {
   MockData._();
 

@@ -1,25 +1,65 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/services/session_service.dart';
 
 /// A1 — Splash screen: centered wordmark with fade-in, auto-navigates.
-class SplashPage extends StatefulWidget {
+class SplashPage extends ConsumerStatefulWidget {
   const SplashPage({super.key});
 
   @override
-  State<SplashPage> createState() => _SplashPageState();
+  ConsumerState<SplashPage> createState() => _SplashPageState();
 }
 
-class _SplashPageState extends State<SplashPage> {
+class _SplashPageState extends ConsumerState<SplashPage> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(milliseconds: 2000), () {
-      if (mounted) {
+    _initApp();
+  }
+
+  Future<void> _initApp() async {
+    // Wait for the animation to play
+    await Future.delayed(const Duration(milliseconds: 2000));
+    if (!mounted) return;
+
+    final sessionNotifier = ref.read(sessionProvider.notifier);
+    await sessionNotifier.init();
+
+    final session = ref.read(sessionProvider);
+    if (session == null || session.companyId.isEmpty) {
+      Navigator.of(context).pushReplacementNamed('/welcome');
+      return;
+    }
+
+    if (session.memberId.isEmpty) {
+      Navigator.of(context).pushReplacementNamed('/select-profile');
+      return;
+    }
+
+    // Verify member is still active in DB
+    try {
+      final supabase = Supabase.instance.client;
+      final mRow = await supabase
+          .from('members')
+          .select('active')
+          .eq('id', session.memberId)
+          .maybeSingle();
+
+      if (mRow == null || mRow['active'] != true) {
+        await sessionNotifier.logout();
         Navigator.of(context).pushReplacementNamed('/welcome');
+        return;
       }
-    });
+    } catch (_) {
+      // Offline fallback: assume it is fine
+    }
+
+    final route = session.role == 'boss' ? '/boss' : '/employee';
+    Navigator.of(context).pushReplacementNamed(route);
   }
 
   @override

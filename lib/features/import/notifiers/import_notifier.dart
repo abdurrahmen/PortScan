@@ -178,10 +178,11 @@ class ImportNotifier extends StateNotifier<ImportState> {
                         aiResults = list.map((v) => ExtractedVehicle.fromJson(v, file.name)).toList();
                     }
                 } catch (e, stackTrace) {
-                    debugPrint('AI Phase EXCEPTION: $e\n$stackTrace');
+                    final errorMsg = _describeImportError(e);
+                    debugPrint('[IMPORT] AI Phase ERROR for ${file.name}: $errorMsg\n$stackTrace');
                     _updateFile(i,
                       status: FileStatus.error,
-                      errorMessage: 'AI: ${e.toString()}',
+                      errorMessage: errorMsg,
                     );
                     rethrow;
                 }
@@ -209,10 +210,11 @@ class ImportNotifier extends StateNotifier<ImportState> {
             }
 
         } catch (e, stackTrace) {
-            debugPrint('File ${file.name} EXCEPTION: $e\n$stackTrace');
+            final errorMsg = _describeImportError(e);
+            debugPrint('[IMPORT] File ${file.name} ERROR: $errorMsg\n$stackTrace');
             _updateFile(i,
               status: FileStatus.error,
-              errorMessage: 'Erreur: ${e.toString()}',
+              errorMessage: errorMsg,
             );
         }
 
@@ -440,6 +442,33 @@ class ImportNotifier extends StateNotifier<ImportState> {
     }
   }
 
+  /// Returns a human-readable, debug-friendly error message.
+  String _describeImportError(Object e) {
+    final raw = e.toString();
+    if (raw.contains('401') || raw.contains('invalide') || raw.contains('invalid')) {
+      return 'Clé API invalide (401). Vérifiez MISTRAL_API_KEY / GROQ_API_KEY dans .env.local.';
+    }
+    if (raw.contains('429') || raw.contains('rate')) {
+      return 'Limite de requêtes atteinte (429). Patientez quelques secondes et réessayez.';
+    }
+    if (raw.contains('timeout') || raw.contains('TimeoutException')) {
+      return 'Délai d\'attente dépassé. Vérifiez votre connexion réseau.';
+    }
+    if (raw.contains('SocketException') || raw.contains('connection')) {
+      return 'Pas de connexion réseau. Vérifiez votre WiFi/données mobiles.';
+    }
+    if (raw.contains('PDF') || raw.contains('pdfx') || raw.contains('render')) {
+      return 'Échec du rendu PDF. Le fichier est peut-être protégé ou corrompu. ($raw)';
+    }
+    if (raw.contains('JSON') || raw.contains('json') || raw.contains('FormatException')) {
+      return 'Réponse IA invalide (JSON malformé). Réessayez. ($raw)';
+    }
+    if (raw.contains('octets') || raw.contains('bytes') || raw.contains('null')) {
+      return 'Impossible de lire le fichier. Essayez de le resélectionner. ($raw)';
+    }
+    return 'Erreur inattendue: $raw';
+  }
+
   void _updateFile(int index, {FileStatus? status, String? errorMessage, int? vehiclesFound, double? progress}) {
     final newList = [...state.fileQueue];
     newList[index] = newList[index].copyWith(
@@ -545,6 +574,7 @@ class ImportNotifier extends StateNotifier<ImportState> {
           'vessel_id': vesselId,
           'category_id': categoryId,
           'model': vehicle.model,
+          'transiteur': vehicle.transiteur,
           'state': 'pending',
           'reserve_matched': false,
         }, onConflict: 'vin,company_id');

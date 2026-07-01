@@ -1,24 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_chip.dart';
-import '../../data/mock_data.dart';
+import '../../core/services/session_service.dart';
+import '../../data/models.dart';
+import '../../data/repositories/category_repository.dart';
+import '../../data/repositories/member_repository.dart';
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final employee = MockData.members[1];
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider);
+    final membersAsync = ref.watch(membersProvider);
+    final categoriesAsync = ref.watch(categoriesProvider);
+    final categories = categoriesAsync.valueOrNull ?? [];
+    // Find the current session member from the members list
+    final employee = membersAsync.valueOrNull?.firstWhere(
+      (m) => m.id == session?.memberId,
+      orElse: () => membersAsync.valueOrNull?.first ?? 
+        Member(id: '', name: session?.memberName ?? 'Employé', role: UserRole.employee),
+    );
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: const PSAppBar(title: 'Profil'),
-      body: SingleChildScrollView(
+      body: employee == null
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           children: [
@@ -47,7 +62,7 @@ class ProfilePage extends StatelessWidget {
               runSpacing: 8,
               alignment: WrapAlignment.center,
               children: employee.categoryIds.map((id) {
-                final cat = MockData.categories.firstWhere((c) => c.id == id);
+                final cat = categories.firstWhere((c) => c.id == id, orElse: () => VehicleCategory(id: id, name: id, colorIndex: 0, keywords: []));
                 return PSChip(label: cat.name, variant: PSChipVariant.category, categoryIndex: cat.colorIndex);
               }).toList(),
             ),

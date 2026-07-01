@@ -8,7 +8,8 @@ class PSNavItem {
   final IconData icon;
   final String label;
   final String? section; // Added section support
-  const PSNavItem({required this.icon, required this.label, this.section});
+  final int badgeCount; // Added badge support
+  const PSNavItem({required this.icon, required this.label, this.section, this.badgeCount = 0});
 }
 
 /// Adaptive navigation — bottom nav (<600px), nav rail (600–1024px),
@@ -78,10 +79,15 @@ class PSAdaptiveNav extends StatelessWidget {
                           color: isActive ? AppColors.primaryLight : Colors.transparent,
                           borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
                         ),
-                        child: Icon(
-                          items[i].icon,
-                          size: 24,
-                          color: isActive ? AppColors.primary : AppColors.textMuted,
+                        child: Badge(
+                          label: Text(items[i].badgeCount.toString()),
+                          isLabelVisible: items[i].badgeCount > 0,
+                          backgroundColor: AppColors.error,
+                          child: Icon(
+                            items[i].icon,
+                            size: 24,
+                            color: isActive ? AppColors.primary : AppColors.textMuted,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -162,6 +168,7 @@ class PSAdaptiveNav extends StatelessWidget {
                             icon: items[i].icon,
                             label: items[i].label,
                             isActive: i == currentIndex,
+                            badgeCount: items[i].badgeCount,
                             expanded: expanded,
                             onTap: () => onIndexChanged(i),
                           ),
@@ -173,6 +180,7 @@ class PSAdaptiveNav extends StatelessWidget {
                           icon: Icons.logout_rounded,
                           label: 'Déconnexion',
                           isActive: false,
+                          badgeCount: 0,
                           expanded: expanded,
                           onTap: onLogout!,
                           isDestructive: true,
@@ -225,6 +233,7 @@ class _NavRailItem extends StatelessWidget {
     required this.isActive,
     required this.expanded,
     required this.onTap,
+    this.badgeCount = 0,
     this.isDestructive = false,
   });
 
@@ -233,6 +242,7 @@ class _NavRailItem extends StatelessWidget {
   final bool isActive;
   final bool expanded;
   final VoidCallback onTap;
+  final int badgeCount;
   final bool isDestructive;
 
   @override
@@ -263,7 +273,12 @@ class _NavRailItem extends StatelessWidget {
             child: expanded
                 ? Row(
                     children: [
-                      Icon(icon, size: 22, color: color),
+                      Badge(
+                        label: Text(badgeCount.toString()),
+                        isLabelVisible: badgeCount > 0,
+                        backgroundColor: AppColors.error,
+                        child: Icon(icon, size: 22, color: color),
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -281,7 +296,12 @@ class _NavRailItem extends StatelessWidget {
                 : Center(
                     child: Tooltip(
                       message: label,
-                      child: Icon(icon, size: 22, color: color),
+                      child: Badge(
+                        label: Text(badgeCount.toString()),
+                        isLabelVisible: badgeCount > 0,
+                        backgroundColor: AppColors.error,
+                        child: Icon(icon, size: 22, color: color),
+                      ),
                     ),
                   ),
           ),

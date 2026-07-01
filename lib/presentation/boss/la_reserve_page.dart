@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -7,18 +8,22 @@ import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/ps_input.dart';
-import '../../core/widgets/ps_vin_display.dart';
-import '../../data/mock_data.dart';
+import '../../core/widgets/ps_vin_chip.dart';
+import '../../core/widgets/vehicle_detail_sheet.dart';
+import '../../core/widgets/highlighted_text.dart';
 import '../../data/models.dart';
+import '../../data/repositories/reserve_repository.dart';
+import '../../data/repositories/category_repository.dart';
+import '../../data/repositories/vehicle_repository.dart';
 
-class LaReservePage extends StatefulWidget {
+class LaReservePage extends ConsumerStatefulWidget {
   const LaReservePage({super.key});
 
   @override
-  State<LaReservePage> createState() => _LaReservePageState();
+  ConsumerState<LaReservePage> createState() => _LaReservePageState();
 }
 
-class _LaReservePageState extends State<LaReservePage> {
+class _LaReservePageState extends ConsumerState<LaReservePage> {
   final _searchCtrl = TextEditingController();
   int _statusFilter = 0; // 0: Tous, 1: Capturé, 2: Matchés, 3: Fait
 
@@ -30,21 +35,31 @@ class _LaReservePageState extends State<LaReservePage> {
 
   @override
   Widget build(BuildContext context) {
-    final reserveItems = MockData.reserveItems; 
+    final reserveAsync = ref.watch(reserveItemsStreamProvider);
     final query = _searchCtrl.text.toLowerCase();
 
-    List<ReserveItem> filtered = reserveItems;
-    if (_statusFilter == 1) filtered = filtered.where((i) => i.status == 'captured').toList();
-    if (_statusFilter == 2) filtered = filtered.where((i) => i.status == 'matched').toList();
-    if (_statusFilter == 3) filtered = filtered.where((i) => i.status == 'done').toList();
+    return reserveAsync.when(
+      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (err, _) => Scaffold(body: Center(child: Text('Erreur: $err'))),
+      data: (reserveItems) {
+        List<ReserveItem> filtered = reserveItems;
+        if (_statusFilter == 1) filtered = filtered.where((i) => i.status == 'captured').toList();
+        if (_statusFilter == 2) filtered = filtered.where((i) => i.status == 'matched').toList();
+        if (_statusFilter == 3) filtered = filtered.where((i) => i.status == 'done').toList();
 
-    if (query.isNotEmpty) {
-      filtered = filtered.where((i) => 
-        i.vin.toLowerCase().contains(query) || 
-        (i.model?.toLowerCase().contains(query) ?? false) ||
-        i.employeeName.toLowerCase().contains(query)
-      ).toList();
-    }
+        if (query.isNotEmpty) {
+          filtered = filtered.where((i) => 
+            i.vin.toLowerCase().contains(query) || 
+            (i.model?.toLowerCase().contains(query) ?? false) ||
+            i.employeeName.toLowerCase().contains(query)
+          ).toList();
+        }
+        return _buildBody(context, reserveItems, filtered);
+      },
+    );
+  }
+
+  Widget _buildBody(BuildContext context, List<ReserveItem> reserveItems, List<ReserveItem> filtered) {
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -127,7 +142,7 @@ class _LaReservePageState extends State<LaReservePage> {
               separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
               itemBuilder: (context, index) {
                 final item = filtered[index];
-                return _ReserveCard(item: item);
+                return _ReserveCard(item: item, searchQuery: _searchCtrl.text);
               },
             ),
           ),
@@ -155,14 +170,38 @@ class _LaReservePageState extends State<LaReservePage> {
 }
 
 class _ReserveCard extends StatelessWidget {
-  const _ReserveCard({required this.item});
+  const _ReserveCard({required this.item, this.searchQuery = ''});
   final ReserveItem item;
+  final String searchQuery;
+
+  Vehicle _getOrCreateVehicle() {
+    VehicleStatus status = VehicleStatus.enAttente;
+    if (item.status == 'captured') status = VehicleStatus.capture;
+    else if (item.status == 'matched') status = VehicleStatus.trouve;
+    else if (item.status == 'done') status = VehicleStatus.fait;
+
+    return Vehicle(
+      id: item.id,
+      vin: item.vin,
+      model: item.model ?? 'Inconnu',
+      type: VehicleType.ancienne,
+      status: status,
+      categoryId: item.categoryId,
+      foundByName: item.employeeName,
+      foundTime: item.timestamp.toString(),
+      vesselId: '',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final catMatch = MockData.categories.where((c) => c.id == item.categoryId);
-    final cat = catMatch.isNotEmpty ? catMatch.first : MockData.categories.first;
+    // category is resolved from the item's stored categoryName/colorIndex
+    final catColorIndex = 0; // fallback
+    final catName = 'Inconnu';
     final isMatched = item.status == 'matched';
+    // Use category name/color from the item itself if available
+    final displayCatName = item.categoryName ?? catName;
+    final displayCatIndex = item.categoryColorIndex ?? catColorIndex;
 
     return PSCard(
       child: Column(
@@ -170,7 +209,10 @@ class _ReserveCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              PSVinDisplay(vin: item.vin, isSmall: true),
+              PsVinChip(
+                vin: item.vin,
+                onInfoTap: () => VehicleDetailSheet.show(context, vehicle: _getOrCreateVehicle()),
+              ),
               const Spacer(),
               _buildStateBadge(item.status),
             ],
@@ -179,10 +221,18 @@ class _ReserveCard extends StatelessWidget {
           Row(
             children: [
               if (item.model != null) ...[
-                Text(item.model!, style: AppTypography.body14.copyWith(color: AppColors.textPrimary)),
+                Expanded(
+                  child: HighlightedText(
+                    text: item.model!,
+                    query: searchQuery,
+                    style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
                 const SizedBox(width: 8),
               ],
-              PSChip(label: cat.name, variant: PSChipVariant.category, categoryIndex: cat.colorIndex),
+              PSChip(label: displayCatName, variant: PSChipVariant.category, categoryIndex: displayCatIndex),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
@@ -190,11 +240,15 @@ class _ReserveCard extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 12,
-                backgroundColor: AppColors.getCategoryBg(cat.colorIndex % 6),
-                child: Text(item.employeeName.substring(0, 1), style: AppTypography.labelSmall.copyWith(color: AppColors.getCategoryText(cat.colorIndex % 6))),
+                backgroundColor: AppColors.getCategoryBg(displayCatIndex % 6),
+                child: Text(item.employeeName.isNotEmpty ? item.employeeName.substring(0, 1) : '?', style: AppTypography.labelSmall.copyWith(color: AppColors.getCategoryText(displayCatIndex % 6))),
               ),
               const SizedBox(width: 8),
-              Text(item.employeeName, style: AppTypography.body13.copyWith(color: AppColors.textSecondary)),
+              HighlightedText(
+                text: item.employeeName,
+                query: searchQuery,
+                style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
+              ),
               const Spacer(),
               Text('Il y a 2h', style: AppTypography.body12.copyWith(color: AppColors.textMuted)),
             ],

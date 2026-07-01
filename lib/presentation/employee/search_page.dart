@@ -264,7 +264,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                             ],
                                             if (v.urgent && v.status == VehicleStatus.enAttente)
                                               Icon(LucideIcons.alertTriangle, color: AppColors.error, size: 18),
-                                            if (v.status == VehicleStatus.trouve)
+                                            if (v.status == VehicleStatus.fait)
+                                              Icon(LucideIcons.checkCheck, color: AppColors.primary, size: 20)
+                                            else if (v.status == VehicleStatus.trouve)
                                               Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 20)
                                             else
                                               Icon(LucideIcons.clock, color: AppColors.warning, size: 20),

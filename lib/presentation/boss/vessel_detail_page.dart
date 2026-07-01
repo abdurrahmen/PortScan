@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
@@ -9,30 +10,33 @@ import '../../core/widgets/ps_button.dart';
 import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/ps_input.dart';
 import '../../core/widgets/ps_progress.dart';
-import '../../core/widgets/ps_vin_display.dart';
+import '../../core/widgets/ps_vin_chip.dart';
+import '../../core/widgets/vehicle_detail_sheet.dart';
+import '../../core/widgets/highlighted_text.dart';
 import '../../data/models.dart';
-import '../boss/boss_dashboard_page.dart'; // For other refs if needed
+import '../../data/repositories/vehicle_repository.dart';
+import '../../data/repositories/vessel_repository.dart';
+import '../../data/repositories/category_repository.dart';
 import '../../features/import/screens/import_screen.dart';
+import '../employee/pending_vehicle_action_sheet.dart';
 
-class VesselDetailPage extends StatefulWidget {
-  const VesselDetailPage({super.key, required this.vessel});
+class VesselDetailPage extends ConsumerStatefulWidget {
+  const VesselDetailPage({
+    super.key,
+    required this.vessel,
+    this.isReadOnly = false,
+  });
 
   final Vessel vessel;
+  final bool isReadOnly;
 
   @override
-  State<VesselDetailPage> createState() => _VesselDetailPageState();
+  ConsumerState<VesselDetailPage> createState() => _VesselDetailPageState();
 }
 
-class _VesselDetailPageState extends State<VesselDetailPage> {
-  int _statusFilter = 0; // 0: Tous, 1: En attente, 2: Trouvés
-  int _expectedAncienne = 0;
+class _VesselDetailPageState extends ConsumerState<VesselDetailPage> {
+  int _statusFilter = 0;
   final _searchCtrl = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _expectedAncienne = widget.vessel.expectedAncienne;
-  }
 
   @override
   void dispose() {
@@ -40,207 +44,233 @@ class _VesselDetailPageState extends State<VesselDetailPage> {
     super.dispose();
   }
 
-  Widget _highlightText(String text, String query) {
-    if (query.isEmpty || !text.toLowerCase().contains(query.toLowerCase())) {
-      return Text(text, style: AppTypography.body14.copyWith(color: AppColors.textPrimary));
+  Vessel _liveVessel(List<Vessel> vessels) {
+    for (final v in vessels) {
+      if (v.id == widget.vessel.id) return v;
     }
-    final matches = query.toLowerCase().allMatches(text.toLowerCase());
-    List<TextSpan> spans = [];
-    int start = 0;
-    for (var match in matches) {
-      if (match.start > start) {
-        spans.add(TextSpan(text: text.substring(start, match.start)));
-      }
-      spans.add(TextSpan(
-        text: text.substring(match.start, match.end),
-        style: const TextStyle(backgroundColor: Color(0xFFFFF176), color: Colors.black, fontWeight: FontWeight.bold),
-      ));
-      start = match.end;
+    return widget.vessel;
+  }
+
+  List<Vehicle> _filterVehicles(List<Vehicle> vehicles) {
+    var displayed = vehicles;
+    if (_statusFilter == 1) {
+      displayed = displayed.where((v) => v.status == VehicleStatus.enAttente).toList();
+    } else if (_statusFilter == 2) {
+      displayed = displayed.where((v) => v.status == VehicleStatus.trouve || v.status == VehicleStatus.fait).toList();
     }
-    if (start < text.length) {
-      spans.add(TextSpan(text: text.substring(start)));
+
+    final query = _searchCtrl.text.toLowerCase();
+    if (query.isNotEmpty) {
+      displayed = displayed.where((v) =>
+        v.vin.toLowerCase().contains(query) ||
+        v.model.toLowerCase().contains(query)
+      ).toList();
     }
-    return RichText(
-      text: TextSpan(style: AppTypography.body14.copyWith(color: AppColors.textPrimary), children: spans),
-    );
+    return displayed;
+  }
+
+  int _categoryColorIndex(String? categoryId, List<VehicleCategory> categories) {
+    if (categoryId == null) return 0;
+    for (final c in categories) {
+      if (c.id == categoryId) return c.colorIndex;
+    }
+    return 0;
   }
 
   @override
   Widget build(BuildContext context) {
-    final query = _searchCtrl.text.toLowerCase();
-    List<Vehicle> displayedVehicles = widget.vessel.vehicles;
-
-    // Apply status filter
-    if (_statusFilter == 1) {
-      displayedVehicles = displayedVehicles.where((v) => v.status == VehicleStatus.enAttente).toList();
-    } else if (_statusFilter == 2) {
-      displayedVehicles = displayedVehicles.where((v) => v.status == VehicleStatus.trouve).toList();
-    }
-
-    // Apply search filter
-    if (query.isNotEmpty) {
-      displayedVehicles = displayedVehicles.where((v) => 
-        v.vin.toLowerCase().contains(query) || 
-        v.model.toLowerCase().contains(query)
-      ).toList();
-    }
+    final vehiclesAsync = ref.watch(vehiclesForVesselStreamProvider(widget.vessel.id));
+    final vesselsAsync = ref.watch(vesselsStreamProvider);
+    final categories = ref.watch(categoriesProvider).valueOrNull ?? [];
+    final liveVessel = _liveVessel(vesselsAsync.valueOrNull ?? [widget.vessel]);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: PSAppBar(
-        title: widget.vessel.name,
+        title: liveVessel.name,
         showBack: true,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: PSButton(label: 'Ajouter', icon: LucideIcons.plus, isSmall: true, onPressed: () {}),
-          ),
-          IconButton(
-            icon: const Icon(LucideIcons.moreVertical),
-            onPressed: () {
-              // Show simple menu or just navigate for now as per prompt "overflow menu -> 'Importer des VINs'"
-              Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => const ImportScreen()));
-            },
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Subtitle progress row
-          Container(
-            color: AppColors.surface,
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.md),
-            child: Row(
-              children: [
-                Expanded(
-                  child: PSProgressBar(value: widget.vessel.recenteProgress),
-                ),
-                const SizedBox(width: AppSpacing.base),
-                Text(
-                  '${widget.vessel.foundRecente}/${widget.vessel.totalRecente} trouvés',
-                  style: AppTypography.body13.copyWith(color: AppColors.textPrimary),
-                ),
-                Text(
-                  ' (${(widget.vessel.recenteProgress * 100).round()}%)',
-                  style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          const Divider(),
-
-          // Expected ancienne stepper
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.base),
-            child: Row(
-              children: [
-                Text('Véhicules anciens attendus', style: AppTypography.body14.copyWith(color: AppColors.textPrimary)),
-                const Spacer(),
-                Text('${widget.vessel.foundAncienne} trouvés sur ', style: AppTypography.body13.copyWith(color: AppColors.textSecondary)),
-                Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: AppColors.border),
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
-                    color: AppColors.surface,
-                  ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(LucideIcons.minus, size: 16),
-                        onPressed: () => setState(() { if (_expectedAncienne > 0) _expectedAncienne--; }),
-                      ),
-                      Text('$_expectedAncienne', style: AppTypography.heading18.copyWith(color: AppColors.textPrimary)),
-                      IconButton(
-                        icon: const Icon(LucideIcons.plus, size: 16),
-                        onPressed: () => setState(() => _expectedAncienne++),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(),
-
-          // Filters
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.base),
-            child: Column(
-              children: [
-                PSSearchBar(
-                  controller: _searchCtrl,
-                  hint: 'Rechercher par VIN ou Modèle',
-                  onChanged: (v) => setState(() {}),
-                ),
-                const SizedBox(height: AppSpacing.base),
-                SizedBox(
-                  height: 32,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      _buildFilterChip(0, 'Tous'),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(1, 'En attente'),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(2, 'Trouvés'),
-                      const SizedBox(width: 16),
-                      Container(width: 1, color: AppColors.border),
-                      const SizedBox(width: 16),
-                      PSChip(label: 'Berline', variant: PSChipVariant.filter),
-                      const SizedBox(width: 8),
-                      PSChip(label: 'SUV', variant: PSChipVariant.filter),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Expanded(
-            child: ListView.separated(
-              itemCount: displayedVehicles.length,
-              separatorBuilder: (context, index) => const Divider(),
-              itemBuilder: (context, index) {
-                final v = displayedVehicles[index];
-                return ListTile(
-                  onTap: () {
-                    // Tap opens bottom sheet (mocked for now)
+        actions: widget.isReadOnly
+            ? null
+            : [
+                IconButton(
+                  icon: const Icon(LucideIcons.moreVertical),
+                  onPressed: () {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => const ImportScreen()));
                   },
-                  title: Row(
-                    children: [
-                      PSVinDisplay(vin: v.vin, isSmall: true, query: _searchCtrl.text),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(child: _highlightText(v.model, _searchCtrl.text)),
-                    ],
-                  ),
-                  subtitle: v.status == VehicleStatus.trouve && v.foundByName != null
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: 4.0),
-                          child: Text('${v.foundByName} · ${v.foundTime}', style: AppTypography.body12.copyWith(color: AppColors.textSecondary)),
-                        )
-                      : null,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (v.categoryId != null) ...[
-                        PSChip(label: 'Cat', variant: PSChipVariant.category, categoryIndex: int.parse(v.categoryId!.substring(1))),
-                        const SizedBox(width: 8),
-                      ],
-                      if (v.status == VehicleStatus.trouve)
-                        Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 20)
-                      else
-                        Icon(LucideIcons.clock, color: AppColors.warning, size: 20),
-                    ],
-                  ),
-                ).animate().fadeIn(duration: 200.ms, delay: (20 * index).ms);
-              },
-            ),
-          ),
-        ],
+                ),
+              ],
+      ),
+      body: vehiclesAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, _) => Center(child: Text('Erreur: $err')),
+        data: (vehicles) {
+          final displayedVehicles = _filterVehicles(vehicles);
+
+          return Column(
+            children: [
+              Container(
+                color: AppColors.surface,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.md),
+                child: Row(
+                  children: [
+                    Expanded(child: PSProgressBar(value: liveVessel.recenteProgress)),
+                    const SizedBox(width: AppSpacing.base),
+                    Text(
+                      '${liveVessel.foundRecente}/${liveVessel.totalRecente} trouvés',
+                      style: AppTypography.body13.copyWith(color: AppColors.textPrimary),
+                    ),
+                    Text(
+                      ' (${(liveVessel.recenteProgress * 100).round()}%)',
+                      style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.base),
+                child: Row(
+                  children: [
+                    Text('Véhicules anciens attendus', style: AppTypography.body14.copyWith(color: AppColors.textPrimary)),
+                    const Spacer(),
+                    Text('${liveVessel.foundAncienne} trouvés sur ', style: AppTypography.body13.copyWith(color: AppColors.textSecondary)),
+                    widget.isReadOnly
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Text('${liveVessel.expectedAncienne}', style: AppTypography.heading18.copyWith(color: AppColors.textPrimary)),
+                          )
+                        : Container(
+                            decoration: BoxDecoration(
+                              border: Border.all(color: AppColors.border),
+                              borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
+                              color: AppColors.surface,
+                            ),
+                            child: Row(
+                              children: [
+                                IconButton(
+                                  icon: const Icon(LucideIcons.minus, size: 16),
+                                  onPressed: () async {
+                                    final next = liveVessel.expectedAncienne - 1;
+                                    if (next < 0) return;
+                                    await ref.read(vesselRepositoryProvider)?.updateExpectedOldVehicles(liveVessel.id, next);
+                                  },
+                                ),
+                                Text('${liveVessel.expectedAncienne}', style: AppTypography.heading18.copyWith(color: AppColors.textPrimary)),
+                                IconButton(
+                                  icon: const Icon(LucideIcons.plus, size: 16),
+                                  onPressed: () async {
+                                    await ref.read(vesselRepositoryProvider)?.updateExpectedOldVehicles(
+                                      liveVessel.id,
+                                      liveVessel.expectedAncienne + 1,
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                  ],
+                ),
+              ),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.base),
+                child: Column(
+                  children: [
+                    PSSearchBar(
+                      controller: _searchCtrl,
+                      hint: 'Rechercher par VIN ou Modèle',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: AppSpacing.base),
+                    SizedBox(
+                      height: 32,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _buildFilterChip(0, 'Tous'),
+                          const SizedBox(width: 8),
+                          _buildFilterChip(1, 'En attente'),
+                          const SizedBox(width: 8),
+                          _buildFilterChip(2, 'Trouvés'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: displayedVehicles.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Aucun véhicule',
+                          style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: displayedVehicles.length,
+                        separatorBuilder: (context, index) => const Divider(),
+                        itemBuilder: (context, index) {
+                          final v = displayedVehicles[index];
+                          final catIndex = _categoryColorIndex(v.categoryId, categories);
+                          return ListTile(
+                            onTap: () {
+                              if (widget.isReadOnly && v.status == VehicleStatus.enAttente) {
+                                PendingVehicleActionSheet.show(context, vehicle: v);
+                              } else if (!widget.isReadOnly && v.status == VehicleStatus.trouve) {
+                                ref.read(vehicleRepositoryProvider)?.updateVehicleStatus(v.vin, VehicleStatus.fait);
+                              } else {
+                                VehicleDetailSheet.show(context, vehicle: v);
+                              }
+                            },
+                            title: Row(
+                              children: [
+                                PsVinChip(
+                                  vin: v.vin,
+                                  onInfoTap: () => VehicleDetailSheet.show(context, vehicle: v),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: HighlightedText(
+                                    text: v.model,
+                                    query: _searchCtrl.text,
+                                    style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            subtitle: v.status != VehicleStatus.enAttente && v.foundByName != null
+                                ? Padding(
+                                    padding: const EdgeInsets.only(top: 4.0),
+                                    child: Text('${v.foundByName} · ${v.foundTime ?? ''}', style: AppTypography.body12.copyWith(color: AppColors.textSecondary)),
+                                  )
+                                : null,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (v.urgent && v.status == VehicleStatus.enAttente)
+                                  Icon(LucideIcons.alertTriangle, color: AppColors.error, size: 18),
+                                if (v.categoryId != null) ...[
+                                  PSChip(label: 'Cat', variant: PSChipVariant.category, categoryIndex: catIndex),
+                                  const SizedBox(width: 8),
+                                ],
+                                if (v.status == VehicleStatus.fait)
+                                  Icon(LucideIcons.checkCheck, color: AppColors.primary, size: 20)
+                                else if (v.status == VehicleStatus.trouve)
+                                  Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 20)
+                                else
+                                  Icon(LucideIcons.clock, color: AppColors.warning, size: 20),
+                              ],
+                            ),
+                          ).animate().fadeIn(duration: 200.ms, delay: (20 * index).ms);
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
-
 
   Widget _buildFilterChip(int index, String label) {
     return PSChip(

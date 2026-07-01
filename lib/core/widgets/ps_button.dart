@@ -16,6 +16,7 @@ class PSButton extends StatefulWidget {
     this.isSmall = false,
     this.isFullWidth = false,
     this.isEnabled = true,
+    this.isLoading = false,
   });
 
   final String label;
@@ -25,6 +26,7 @@ class PSButton extends StatefulWidget {
   final bool isSmall;
   final bool isFullWidth;
   final bool isEnabled;
+  final bool isLoading;
 
   @override
   State<PSButton> createState() => _PSButtonState();
@@ -34,7 +36,7 @@ class _PSButtonState extends State<PSButton> {
   bool _pressing = false;
 
   Color get _bgColor {
-    if (!widget.isEnabled) return AppColors.border;
+    if (!widget.isEnabled || widget.isLoading) return AppColors.border;
     switch (widget.variant) {
       case PSButtonVariant.primary:
         return _pressing ? AppColors.primaryHover : AppColors.primary;
@@ -48,7 +50,7 @@ class _PSButtonState extends State<PSButton> {
   }
 
   Color get _textColor {
-    if (!widget.isEnabled) return AppColors.textMuted;
+    if (!widget.isEnabled || widget.isLoading) return AppColors.textMuted;
     switch (widget.variant) {
       case PSButtonVariant.primary:
         return Colors.white;
@@ -86,7 +88,7 @@ class _PSButtonState extends State<PSButton> {
             color: _bgColor,
             borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
             child: InkWell(
-              onTap: widget.isEnabled ? widget.onPressed : null,
+              onTap: widget.isEnabled && !widget.isLoading ? widget.onPressed : null,
               borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 20),

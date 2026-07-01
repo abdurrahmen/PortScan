@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/ps_nav.dart';
-import '../../data/mock_data.dart';
- import 'boss_dashboard_page.dart';
+import '../../core/services/session_service.dart';
+import '../../data/repositories/chat_repository.dart';
+import '../../features/chat/screens/chat_list_screen.dart';
+import 'boss_dashboard_page.dart';
 import 'reports_page.dart';
 import 'settings_page.dart';
 import 'team_categories_page.dart';
@@ -10,47 +14,90 @@ import 'vessels_list_page.dart';
 import '../../features/import/screens/import_screen.dart';
 
 /// Boss shell with adaptive navigation.
-class BossShell extends StatefulWidget {
+class BossShell extends ConsumerStatefulWidget {
   const BossShell({super.key});
 
   @override
-  State<BossShell> createState() => _BossShellState();
+  ConsumerState<BossShell> createState() => _BossShellState();
 }
 
-class _BossShellState extends State<BossShell> {
+class _BossShellState extends ConsumerState<BossShell> {
   int _currentIndex = 0;
 
-  final List<Widget> _pages = [
-    const BossDashboardPage(),
-    const VesselsListPage(),
-    const ImportScreen(),
-    const TeamCategoriesPage(),
-    const ReportsPage(),
-    const SettingsPage(),
-  ];
+  Future<bool> _onWillPop() async {
+    if (_currentIndex != 0) {
+      setState(() => _currentIndex = 0);
+      return false;
+    }
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Quitter l\'application ?'),
+        content: const Text('Voulez-vous vraiment quitter PortScan ?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Quitter'),
+          ),
+        ],
+      ),
+    );
+    return shouldExit ?? false;
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Assuming Karim Benzema (boss) from mock data for demo
-    final boss = MockData.members[0];
+    final session = ref.watch(sessionProvider);
+    final memberId = session?.memberId ?? '';
+    final name = session?.name ?? 'Administrateur';
 
-    return PSAdaptiveNav(
-      items: const [
-        PSNavItem(icon: LucideIcons.layoutDashboard, label: 'Tableau de bord', section: 'Principal'),
-        PSNavItem(icon: LucideIcons.ship, label: 'Navires', section: 'Flotte'),
-        PSNavItem(icon: LucideIcons.sparkles, label: 'Importer', section: 'Outils'),
-        PSNavItem(icon: LucideIcons.users, label: 'Équipe', section: 'Management'),
-        PSNavItem(icon: LucideIcons.fileText, label: 'Rapports', section: 'Management'),
-        PSNavItem(icon: LucideIcons.settings, label: 'Paramètres', section: 'Système'),
+    final List<Widget> pages = [
+      const BossDashboardPage(),
+      const VesselsListPage(),
+      const ImportScreen(),
+      ChatListScreen(currentMemberId: memberId),
+      const TeamCategoriesPage(),
+      const ReportsPage(),
+      const SettingsPage(),
+    ];
+
+    final unreadCount = ref.watch(unreadMessagesCountProvider(memberId));
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final shouldPop = await _onWillPop();
+        if (shouldPop && context.mounted) Navigator.of(context).maybePop();
+      },
+      child: PSAdaptiveNav(
+      items: [
+        const PSNavItem(icon: LucideIcons.layoutDashboard, label: 'Tableau de bord', section: 'Principal'),
+        const PSNavItem(icon: LucideIcons.ship, label: 'Navires', section: 'Flotte'),
+        const PSNavItem(icon: LucideIcons.sparkles, label: 'Importer', section: 'Outils'),
+        PSNavItem(icon: LucideIcons.messageSquare, label: 'Messages', section: 'Principal', badgeCount: unreadCount),
+        const PSNavItem(icon: LucideIcons.users, label: 'Équipe', section: 'Management'),
+        const PSNavItem(icon: LucideIcons.fileText, label: 'Rapports', section: 'Management'),
+        const PSNavItem(icon: LucideIcons.settings, label: 'Paramètres', section: 'Système'),
       ],
       currentIndex: _currentIndex,
       onIndexChanged: (i) => setState(() => _currentIndex = i),
-      userName: boss.name,
+      userName: name,
       roleLabel: 'Administrateur',
-      onLogout: () {
-        Navigator.of(context).pushReplacementNamed('/');
+      onLogout: () async {
+        await ref.read(sessionProvider.notifier).logout();
+        if (context.mounted) {
+          Navigator.of(context).pushReplacementNamed('/');
+        }
       },
-      body: _pages[_currentIndex],
+      body: pages[_currentIndex],
+      ),
     );
   }
 }
+

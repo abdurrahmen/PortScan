@@ -11,7 +11,7 @@ import '../../core/widgets/ps_button.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/services/session_service.dart';
 
-/// A4 — Join Company: 6-character code input.
+/// A4 — Join Company: single 6-char code input with paste support.
 class JoinCompanyPage extends ConsumerStatefulWidget {
   const JoinCompanyPage({super.key});
 
@@ -20,19 +20,18 @@ class JoinCompanyPage extends ConsumerStatefulWidget {
 }
 
 class _JoinCompanyPageState extends ConsumerState<JoinCompanyPage> {
-  final List<TextEditingController> _controllers =
-      List.generate(6, (_) => TextEditingController());
-  final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
+  final _ctrl = TextEditingController();
+  final _focus = FocusNode();
   bool _isLoading = false;
 
   @override
   void dispose() {
-    for (final c in _controllers) { c.dispose(); }
-    for (final f in _focusNodes) { f.dispose(); }
+    _ctrl.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
-  String get _code => _controllers.map((c) => c.text).join();
+  String get _code => _ctrl.text.trim().toUpperCase();
 
   Future<void> _joinCompany() async {
     final code = _code;
@@ -53,29 +52,30 @@ class _JoinCompanyPageState extends ConsumerState<JoinCompanyPage> {
       }
 
       final companyId = response['id'] as String;
-
       await ref.read(sessionProvider.notifier).updateCompanyIdOnly(companyId, code);
 
       if (!mounted) return;
       Navigator.of(context).pushReplacementNamed('/select-profile');
-
     } catch (e) {
       toastification.show(
         context: context,
         title: const Text('Code invalide'),
-        description: Text(e is AppException ? e.message : 'Une erreur s\'est produite. Vérifiez votre réseau.'),
+        description: Text(
+          e is AppException
+              ? e.message
+              : 'Une erreur s\'est produite. Vérifiez votre réseau.',
+        ),
         type: ToastificationType.error,
         autoCloseDuration: const Duration(seconds: 4),
       );
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final codeLen = _code.length;
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: const PSAppBar(title: 'Rejoindre une entreprise', showBack: true),
@@ -90,73 +90,81 @@ class _JoinCompanyPageState extends ConsumerState<JoinCompanyPage> {
                   const SizedBox(height: AppSpacing.base),
                   Text(
                     'Entrez le code d\'entreprise',
-                    style: AppTypography.heading20.copyWith(color: AppColors.textPrimary),
+                    style: AppTypography.heading20
+                        .copyWith(color: AppColors.textPrimary),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    'Demandez ce code à votre responsable.',
-                    style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
+                    'Demandez ce code à votre responsable. Vous pouvez le coller directement.',
+                    style: AppTypography.body14
+                        .copyWith(color: AppColors.textSecondary),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: AppSpacing.xxl),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(6, (i) {
-                      return Container(
-                        width: 48,
-                        height: 56,
-                        margin: EdgeInsets.only(right: i < 5 ? AppSpacing.sm : 0),
-                        child: TextField(
-                          controller: _controllers[i],
-                          focusNode: _focusNodes[i],
-                          enabled: !_isLoading,
-                          textAlign: TextAlign.center,
-                          maxLength: 1,
-                          textCapitalization: TextCapitalization.characters,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(RegExp('[a-zA-Z0-9]')),
-                            UpperCaseFormatter(),
-                          ],
-                          style: AppTypography.mono15.copyWith(
-                            color: AppColors.textPrimary,
-                            fontSize: 18,
-                          ),
-                          decoration: InputDecoration(
-                            counterText: '',
-                            contentPadding: EdgeInsets.zero,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
-                              borderSide: const BorderSide(color: AppColors.border),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
-                              borderSide: const BorderSide(color: AppColors.border),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
-                              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-                            ),
-                            filled: true,
-                            fillColor: AppColors.surface,
-                          ),
-                          onChanged: (val) {
-                            if (val.isNotEmpty && i < 5) {
-                              _focusNodes[i + 1].requestFocus();
-                            }
-                            setState(() {});
-                          },
-                        ),
-                      );
-                    }),
+
+                  // Single input — supports paste, delete, autocomplete
+                  TextField(
+                    controller: _ctrl,
+                    focusNode: _focus,
+                    enabled: !_isLoading,
+                    textAlign: TextAlign.center,
+                    maxLength: 6,
+                    textCapitalization: TextCapitalization.characters,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp('[a-zA-Z0-9]')),
+                      _UpperCaseFormatter(),
+                    ],
+                    style: AppTypography.heading28.copyWith(
+                      color: AppColors.textPrimary,
+                      letterSpacing: 8,
+                    ),
+                    decoration: InputDecoration(
+                      counterText: '',
+                      hintText: 'XXXXXX',
+                      hintStyle: AppTypography.heading28.copyWith(
+                        color: AppColors.textMuted,
+                        letterSpacing: 8,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusInput),
+                        borderSide: const BorderSide(color: AppColors.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusInput),
+                        borderSide: const BorderSide(color: AppColors.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusInput),
+                        borderSide: const BorderSide(
+                            color: AppColors.primary, width: 2),
+                      ),
+                      filled: true,
+                      fillColor: AppColors.surface,
+                      contentPadding: const EdgeInsets.symmetric(
+                          vertical: 18, horizontal: 16),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _joinCompany(),
                   ),
+
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    '$codeLen / 6',
+                    style: AppTypography.caption
+                        .copyWith(color: AppColors.textSecondary),
+                  ),
+
                   const SizedBox(height: AppSpacing.xxl),
                   PSButton(
                     label: 'Continuer',
                     isLoading: _isLoading,
                     onPressed: _joinCompany,
                     isFullWidth: true,
-                    isEnabled: _code.length == 6,
+                    isEnabled: codeLen == 6,
                   ),
                   const SizedBox(height: AppSpacing.base),
                 ],
@@ -169,12 +177,10 @@ class _JoinCompanyPageState extends ConsumerState<JoinCompanyPage> {
   }
 }
 
-class UpperCaseFormatter extends TextInputFormatter {
+class _UpperCaseFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
+      TextEditingValue oldValue, TextEditingValue newValue) {
     return newValue.copyWith(text: newValue.text.toUpperCase());
   }
 }

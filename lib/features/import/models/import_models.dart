@@ -48,6 +48,7 @@ class ExtractedVehicle {
   String? vin;
   String? vessel;
   String? model;
+  String? transiteur;
   String? suggestedCategory;
   final String type; // recente | ancienne
   bool selected;
@@ -60,6 +61,7 @@ class ExtractedVehicle {
     this.vin,
     this.vessel,
     this.model,
+    this.transiteur,
     this.suggestedCategory,
     required this.type,
     this.selected = true,
@@ -74,6 +76,7 @@ class ExtractedVehicle {
       vin: json['vin'],
       vessel: json['vessel'],
       model: json['model'],
+      transiteur: json['transiteur'],
       suggestedCategory: json['suggested_category'],
       type: json['type'] ?? 'recente',
       sourceFileName: sourceFileName,
@@ -85,6 +88,7 @@ class ExtractedVehicle {
       'vin': vin,
       'vessel': vessel,
       'model': model,
+      'transiteur': transiteur,
       'suggested_category': suggestedCategory,
       'type': type,
     };

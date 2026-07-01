@@ -11,34 +11,118 @@ import '../../../core/widgets/ps_app_bar.dart';
 import '../notifiers/import_notifier.dart';
 import '../models/import_models.dart';
 
-class ReviewScreen extends ConsumerWidget {
+class ReviewScreen extends ConsumerStatefulWidget {
   const ReviewScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ReviewScreen> createState() => _ReviewScreenState();
+}
+
+class _ReviewScreenState extends ConsumerState<ReviewScreen> {
+  Future<bool> _handleBackNavigation(BuildContext context, ImportNotifier notifier) async {
+    final shouldLeave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Abandonner la vérification ?'),
+        content: const Text('Les données extraites seront perdues si vous quittez maintenant.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Rester')),
+          TextButton(
+            onPressed: () {
+              notifier.resetState();
+              Navigator.of(ctx).pop(true);
+            },
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Abandonner'),
+          ),
+        ],
+      ),
+    );
+    return shouldLeave ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(importProvider);
     final notifier = ref.read(importProvider.notifier);
+
+    ref.listen<ImportState>(importProvider, (prev, next) {
+      if (next.phase == ImportPhase.done && context.mounted) {
+        final failed = next.failedVins.length;
+        final msg = failed > 0
+            ? '${next.importedCount} véhicule(s) importé(s). $failed échec(s).'
+            : '${next.importedCount} véhicule(s) importé(s) avec succès.';
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Import terminé'),
+            content: Text(msg),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  notifier.resetState();
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      }
+    });
 
     final totalVehicles = state.reviewItems.length;
     final matchedCount = state.reviewItems.where((v) => v.reserveMatched).length;
     final invalidCount = state.reviewItems.where((v) => !v.vinValid && v.type == 'recente').length;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: PSAppBar(
-        title: 'Vérification des données',
-        showBack: true,
-        onBackOverride: () => ref.read(importProvider.notifier).pickFiles(), // Or back to idle
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final shouldPop = await _handleBackNavigation(context, notifier);
+        if (shouldPop && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: PSAppBar(
+          title: 'Vérification des données',
+          showBack: true,
+        ),
+        body: Column(
+          children: [
+            _buildSummaryBar(totalVehicles, matchedCount, invalidCount),
+            Expanded(
+              child: _buildReviewList(state, notifier),
+            ),
+          ],
+        ),
+        bottomNavigationBar: state.phase == ImportPhase.importing
+            ? _buildImportingBar()
+            : _buildBottomBar(context, state, notifier),
       ),
-      body: Column(
-        children: [
-          _buildSummaryBar(totalVehicles, matchedCount, invalidCount),
-          Expanded(
-            child: _buildReviewList(state, notifier),
-          ),
-        ],
+    );
+  }
+
+  Widget _buildImportingBar() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.border)),
       ),
-      bottomNavigationBar: _buildBottomBar(context, state, notifier),
+      child: const SafeArea(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+            SizedBox(width: 12),
+            Text('Import en cours...'),
+          ],
+        ),
+      ),
     );
   }
 
@@ -164,7 +248,9 @@ class ReviewScreen extends ConsumerWidget {
             Expanded(
               flex: 2,
               child: ElevatedButton(
-                onPressed: selectedCount > 0 ? notifier.importSelected : null,
+                onPressed: state.phase == ImportPhase.importing || selectedCount == 0
+                    ? null
+                    : notifier.importSelected,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,

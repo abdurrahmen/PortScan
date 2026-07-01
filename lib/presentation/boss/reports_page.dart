@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -7,19 +8,23 @@ import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/ps_input.dart';
-import '../../core/widgets/ps_vin_display.dart';
-import '../../data/mock_data.dart';
+import '../../core/widgets/ps_vin_chip.dart';
+import '../../core/widgets/vehicle_detail_sheet.dart';
+import '../../core/widgets/highlighted_text.dart';
+import '../../data/models.dart';
+import '../../data/repositories/inspection_repository.dart';
+import '../../data/repositories/vehicle_repository.dart';
 
 import 'package:share_plus/share_plus.dart';
 
-class ReportsPage extends StatefulWidget {
+class ReportsPage extends ConsumerStatefulWidget {
   const ReportsPage({super.key});
 
   @override
-  State<ReportsPage> createState() => _ReportsPageState();
+  ConsumerState<ReportsPage> createState() => _ReportsPageState();
 }
 
-class _ReportsPageState extends State<ReportsPage> {
+class _ReportsPageState extends ConsumerState<ReportsPage> {
   final _searchCtrl = TextEditingController();
 
   @override
@@ -32,56 +37,37 @@ class _ReportsPageState extends State<ReportsPage> {
     Share.share('Exportation des rapports de PortScan - ${DateTime.now()}');
   }
 
-  Widget _highlightText(String text, String query) {
-    if (query.isEmpty || !text.toLowerCase().contains(query.toLowerCase())) {
-      return Text(text, style: AppTypography.body14.copyWith(color: AppColors.textPrimary));
-    }
-    final matches = query.toLowerCase().allMatches(text.toLowerCase());
-    List<TextSpan> spans = [];
-    int start = 0;
-    for (var match in matches) {
-      if (match.start > start) {
-        spans.add(TextSpan(text: text.substring(start, match.start)));
-      }
-      spans.add(TextSpan(
-        text: text.substring(match.start, match.end),
-        style: const TextStyle(backgroundColor: Color(0xFFFFF176), color: Colors.black, fontWeight: FontWeight.bold),
-      ));
-      start = match.end;
-    }
-    if (start < text.length) {
-      spans.add(TextSpan(text: text.substring(start)));
-    }
-    return RichText(
-      text: TextSpan(style: AppTypography.body14.copyWith(color: AppColors.textPrimary), children: spans),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
     final query = _searchCtrl.text.toLowerCase();
-    var filtered = MockData.inspections;
-    if (query.isNotEmpty) {
-      filtered = filtered.where((insp) => 
-        (insp.vin?.toLowerCase().contains(query) ?? false) ||
-        insp.memberName.toLowerCase().contains(query) ||
-        insp.vesselName.toLowerCase().contains(query) ||
-        (insp.model?.toLowerCase().contains(query) ?? false)
-      ).toList();
-    }
+    final inspectionsAsync = ref.watch(inspectionsStreamProvider);
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: PSAppBar(
-        title: 'Rapports',
-        actions: [
-          IconButton(
-            icon: const Icon(LucideIcons.share2),
-            onPressed: _shareReport,
+    return inspectionsAsync.when(
+      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (err, _) => Scaffold(body: Center(child: Text('Erreur: $err'))),
+      data: (allInspections) {
+        List<Inspection> filtered = allInspections;
+        if (query.isNotEmpty) {
+          filtered = filtered.where((insp) =>
+            (insp.vin?.toLowerCase().contains(query) ?? false) ||
+            insp.memberName.toLowerCase().contains(query) ||
+            insp.vesselName.toLowerCase().contains(query) ||
+            (insp.model?.toLowerCase().contains(query) ?? false)
+          ).toList();
+        }
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: PSAppBar(
+            title: 'Rapports',
+            actions: [
+              IconButton(
+                icon: const Icon(LucideIcons.share2),
+                onPressed: _shareReport,
+              ),
+            ],
           ),
-        ],
-      ),
-      body: Column(
+          body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.all(AppSpacing.base),
@@ -128,7 +114,16 @@ class _ReportsPageState extends State<ReportsPage> {
                       children: [
                         Row(
                           children: [
-                            if (insp.vin != null) PSVinDisplay(vin: insp.vin!, isSmall: true, query: _searchCtrl.text) else Text('Véhicule ancien', style: AppTypography.label.copyWith(color: AppColors.textPrimary)),
+                            if (insp.vin != null)
+                              PsVinChip(
+                                vin: insp.vin!,
+                                onInfoTap: () async {
+                                  final veh = await ref.read(vehicleRepositoryProvider)?.getVehicleByVin(insp.vin!);
+                                  if (context.mounted && veh != null) VehicleDetailSheet.show(context, vehicle: veh);
+                                },
+                              )
+                            else
+                              Text('Véhicule ancien', style: AppTypography.label.copyWith(color: AppColors.textPrimary)),
                             const Spacer(),
                             Text(insp.timestamp, style: AppTypography.body12.copyWith(color: AppColors.textSecondary)),
                           ],
@@ -136,7 +131,13 @@ class _ReportsPageState extends State<ReportsPage> {
                         const SizedBox(height: AppSpacing.md),
                         Row(
                           children: [
-                            Expanded(child: _highlightText(insp.model ?? '', _searchCtrl.text)),
+                            Expanded(
+                              child: HighlightedText(
+                                text: insp.model ?? '',
+                                query: _searchCtrl.text,
+                                style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
+                              ),
+                            ),
                             const SizedBox(width: AppSpacing.sm),
                             if (insp.categoryName != null)
                               PSChip(label: insp.categoryName!, variant: PSChipVariant.category, categoryIndex: insp.categoryIndex ?? 0),
@@ -163,11 +164,23 @@ class _ReportsPageState extends State<ReportsPage> {
                           children: [
                             Icon(LucideIcons.userCircle, size: 16, color: AppColors.textSecondary),
                             const SizedBox(width: AppSpacing.xs),
-                            Expanded(child: _highlightText(insp.memberName, _searchCtrl.text)),
+                            Expanded(
+                              child: HighlightedText(
+                                text: insp.memberName,
+                                query: _searchCtrl.text,
+                                style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
+                              ),
+                            ),
                             const SizedBox(width: AppSpacing.md),
                             Icon(LucideIcons.ship, size: 16, color: AppColors.textSecondary),
                             const SizedBox(width: AppSpacing.xs),
-                            Expanded(child: _highlightText(insp.vesselName, _searchCtrl.text)),
+                            Expanded(
+                              child: HighlightedText(
+                                text: insp.vesselName,
+                                query: _searchCtrl.text,
+                                style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
+                              ),
+                            ),
                           ],
                         ),
                         if (insp.notes != null) ...[
@@ -183,6 +196,8 @@ class _ReportsPageState extends State<ReportsPage> {
           ),
         ],
       ),
+    );
+      },
     );
   }
 }

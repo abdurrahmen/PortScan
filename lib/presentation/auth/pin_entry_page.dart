@@ -1,20 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/services/session_service.dart';
+import '../../data/repositories/member_repository.dart';
 import '../../data/models.dart';
 
 /// A6 — Enter PIN: avatar + dots + numeric keypad + shake animation.
-class PinEntryPage extends StatefulWidget {
+class PinEntryPage extends ConsumerStatefulWidget {
   const PinEntryPage({super.key});
 
   @override
-  State<PinEntryPage> createState() => _PinEntryPageState();
+  ConsumerState<PinEntryPage> createState() => _PinEntryPageState();
 }
 
-class _PinEntryPageState extends State<PinEntryPage> with SingleTickerProviderStateMixin {
+class _PinEntryPageState extends ConsumerState<PinEntryPage> with SingleTickerProviderStateMixin {
   String _pin = '';
   bool _error = false;
+  bool _isLoading = false;
   late AnimationController _shakeController;
   late Animation<double> _shakeAnimation;
 
@@ -55,6 +59,8 @@ class _PinEntryPageState extends State<PinEntryPage> with SingleTickerProviderSt
   }
 
   void _onKeyTap(String key) {
+    if (_isLoading) return;
+
     if (key == 'delete') {
       if (_pin.isNotEmpty) {
         setState(() {
@@ -73,18 +79,57 @@ class _PinEntryPageState extends State<PinEntryPage> with SingleTickerProviderSt
     });
 
     if (_pin.length == 4) {
-      // Mock: accept any PIN "1234"
-      Future.delayed(const Duration(milliseconds: 200), () {
-        if (_pin == '1234') {
-          Navigator.of(context).pushReplacementNamed(_nextRoute);
-        } else {
-          setState(() {
-            _error = true;
-            _pin = '';
-          });
-          _shakeController.forward();
+      _verifyPin();
+    }
+  }
+
+  Future<void> _verifyPin() async {
+    final member = _member;
+    if (member == null) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      final repo = ref.read(memberRepositoryProvider);
+      if (repo == null) throw AppException('Session expirée. Veuillez vous reconnecter.');
+      final valid = await repo.verifyPin(member.id, _pin);
+      
+      if (!mounted) return;
+
+      if (valid) {
+        final currentSession = ref.read(sessionProvider);
+        if (currentSession != null) {
+          await ref.read(sessionProvider.notifier).setSession(AppSession(
+            companyId: currentSession.companyId,
+            memberId: member.id,
+            role: member.role == UserRole.boss ? 'boss' : 'employee',
+            name: member.name,
+            joinCode: currentSession.joinCode,
+          ));
         }
-      });
+
+        if (mounted) {
+          Navigator.of(context).pushReplacementNamed(_nextRoute);
+        }
+      } else {
+        setState(() {
+          _error = true;
+          _pin = '';
+        });
+        _shakeController.forward();
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = true;
+          _pin = '';
+        });
+        _shakeController.forward();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -180,10 +225,6 @@ class _PinEntryPageState extends State<PinEntryPage> with SingleTickerProviderSt
               ),
             ],
             const SizedBox(height: AppSpacing.sm),
-            Text(
-              'PIN par défaut: 1234',
-              style: AppTypography.body12.copyWith(color: AppColors.textMuted),
-            ),
             const Spacer(),
             // Keypad
             _buildKeypad(),

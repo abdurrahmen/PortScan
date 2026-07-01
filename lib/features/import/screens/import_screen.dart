@@ -15,6 +15,54 @@ import 'review_screen.dart';
 class ImportScreen extends ConsumerWidget {
   const ImportScreen({super.key});
 
+  Future<bool> _handleBackNavigation(BuildContext context, ImportState state, ImportNotifier notifier) async {
+    if (state.phase == ImportPhase.processing) {
+      final shouldLeave = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Abandonner l\'analyse ?'),
+          content: const Text('Le traitement est en cours. Si vous quittez maintenant, les résultats seront perdus.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Annuler')),
+            TextButton(
+              onPressed: () {
+                notifier.resetState();
+                Navigator.of(ctx).pop(true);
+              },
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              child: const Text('Abandonner'),
+            ),
+          ],
+        ),
+      );
+      return shouldLeave ?? false;
+    }
+    if (state.fileQueue.isNotEmpty && state.phase == ImportPhase.idle) {
+      final shouldLeave = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Quitter l\'import ?'),
+          content: Text('Vous avez ${state.fileQueue.length} fichier(s) en attente. Quitter annulera l\'import.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Rester')),
+            TextButton(
+              onPressed: () {
+                notifier.resetState();
+                Navigator.of(ctx).pop(true);
+              },
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              child: const Text('Quitter'),
+            ),
+          ],
+        ),
+      );
+      return shouldLeave ?? false;
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(importProvider);
@@ -22,21 +70,33 @@ class ImportScreen extends ConsumerWidget {
 
     // If processing is done, we could automatically go to review, 
     // but the state management usually handles the phase switch
-    if (state.phase == ImportPhase.reviewing) {
+    if (state.phase == ImportPhase.reviewing ||
+        state.phase == ImportPhase.importing ||
+        state.phase == ImportPhase.done) {
         return const ReviewScreen();
     }
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const PSAppBar(title: 'Importation Documentaire'),
-      body: Stack(
-        children: [
-          _buildContent(context, state, notifier),
-          if (state.phase == ImportPhase.processing)
-            _buildProcessingOverlay(context, state),
-        ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final shouldPop = await _handleBackNavigation(context, state, notifier);
+        if (shouldPop && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: const PSAppBar(title: 'Importation Documentaire', showBack: true),
+        body: Stack(
+          children: [
+            _buildContent(context, state, notifier),
+            if (state.phase == ImportPhase.processing)
+              _buildProcessingOverlay(context, state),
+          ],
+        ),
+        bottomNavigationBar: _buildBottomAction(context, state, notifier),
       ),
-      bottomNavigationBar: _buildBottomAction(context, state, notifier),
     );
   }
 
@@ -74,7 +134,7 @@ class ImportScreen extends ConsumerWidget {
         const SizedBox(height: 80), // Space for bottom bar
       ],
     );
-  }@terminal:fish 
+  }
 
   Widget _buildEmptyState(ImportNotifier notifier) {
     return Center(

@@ -165,6 +165,7 @@ class SupabaseVehicleRepository implements VehicleRepository {
       foundTime: foundTime,
       vesselId: row['vessel_id'] as String,
       urgent: row['urgent'] as bool? ?? false,
+      transiteur: row['transiteur'] as String?,
     );
   }
 

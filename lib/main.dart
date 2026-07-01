@@ -23,10 +23,8 @@ void main() async {
   try {
     await dotenv.load(fileName: ".env.local");
     if (kDebugMode) {
-      final mistralKey = dotenv.env['MISTRAL_API_KEY'] ?? '';
-      final groqKey = dotenv.env['GROQ_API_KEY'] ?? '';
-      debugPrint('[ENV] Mistral key: ${mistralKey.isEmpty ? "MISSING" : mistralKey.substring(0, 8) + "..."}');
-      debugPrint('[ENV] Groq key: ${groqKey.isEmpty ? "MISSING" : groqKey.substring(0, 8) + "..."}');
+      final geminiKey = dotenv.env['GEMINI_API_KEY'] ?? '';
+      debugPrint('[ENV] Gemini key: ${geminiKey.isEmpty ? "MISSING" : '${geminiKey.substring(0, geminiKey.length.clamp(0, 8))}...'}');
     }
   } catch (e) {
     if (kDebugMode) {

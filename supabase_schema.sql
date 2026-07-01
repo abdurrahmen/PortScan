@@ -8,12 +8,11 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- 2. Tables (with all constraints and foreign keys)
 
 CREATE TABLE IF NOT EXISTS public.companies (
-  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  name            TEXT NOT NULL,
-  join_code       TEXT UNIQUE NOT NULL,
-  mistral_api_key TEXT,
-  groq_api_key    TEXT,
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name           TEXT NOT NULL,
+  join_code      TEXT UNIQUE NOT NULL,
+  gemini_api_key TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS public.members (

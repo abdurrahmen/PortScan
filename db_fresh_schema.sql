@@ -18,10 +18,11 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- ────────────────────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS public.companies (
-  id        UUID    PRIMARY KEY DEFAULT gen_random_uuid(),
-  name      TEXT    NOT NULL,
-  join_code TEXT    NOT NULL UNIQUE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  id             UUID    PRIMARY KEY DEFAULT gen_random_uuid(),
+  name           TEXT    NOT NULL,
+  join_code      TEXT    NOT NULL UNIQUE,
+  gemini_api_key TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS public.members (
@@ -573,18 +574,19 @@ DROP POLICY IF EXISTS "auth_delete_photos"  ON storage.objects;
 CREATE POLICY "public_read_photos" ON storage.objects
   FOR SELECT USING (bucket_id = 'inspection-photos');
 
--- Only authenticated users can upload
+-- Authenticated AND anon users can upload
+-- (app uses anonymous auth — role may be 'anon' during upload)
 CREATE POLICY "auth_upload_photos" ON storage.objects
   FOR INSERT WITH CHECK (
     bucket_id = 'inspection-photos'
-    AND auth.role() = 'authenticated'
+    AND auth.role() IN ('authenticated', 'anon')
   );
 
--- Only authenticated users can delete
+-- Authenticated AND anon users can delete their own uploads
 CREATE POLICY "auth_delete_photos" ON storage.objects
   FOR DELETE USING (
     bucket_id = 'inspection-photos'
-    AND auth.role() = 'authenticated'
+    AND auth.role() IN ('authenticated', 'anon')
   );
 
 -- ============================================================

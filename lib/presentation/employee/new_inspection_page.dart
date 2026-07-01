@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,16 +12,17 @@ import '../../core/widgets/ps_button.dart';
 import '../../core/widgets/ps_input.dart';
 import '../../core/widgets/ps_toast.dart';
 import '../../core/services/session_service.dart';
+import '../../core/services/gemini_service.dart';
 import '../../data/models.dart';
 import '../../data/repositories/inspection_repository.dart';
 import '../../data/repositories/reserve_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/vessel_repository.dart';
 
-/// Simplified inspection page:
-/// • No recente/ancienne toggle — just fill in VIN + vessel
-/// • Take as many photos as needed, one after another
-/// • Toggle to save as reserve instead of formal inspection
+/// New inspection page:
+/// • VIN field with scan-to-OCR button (camera → Mistral → fills VIN)
+/// • Multi-photo: pick many from gallery OR take multiple with camera
+/// • Toggle: save as formal inspection OR add to reserve
 class NewInspectionPage extends ConsumerStatefulWidget {
   final Vehicle? prefilledVehicle;
   const NewInspectionPage({super.key, this.prefilledVehicle});
@@ -35,13 +37,13 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
   final _notesCtrl = TextEditingController();
   final _kmCtrl = TextEditingController();
   String? _selectedVesselId;
-  bool _saveAsReserve = false; // Toggle: inspection vs reserve
+  bool _saveAsReserve = false;
   bool _isSubmitting = false;
+  bool _isScanningVin = false; // OCR in progress
 
-  // Photos: list of raw bytes captured from camera/gallery
   final List<Uint8List> _photos = [];
-
   final _picker = ImagePicker();
+  final _gemini = GeminiService();
 
   @override
   void initState() {
@@ -59,24 +61,137 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
     super.dispose();
   }
 
-  // ── Camera / Gallery ──────────────────────────────────────
+  // ── VIN Scan (camera → OCR → extract) ────────────────────
 
-  Future<void> _addPhoto({required bool fromCamera}) async {
+  Future<void> _scanVin() async {
     try {
       final XFile? file = await _picker.pickImage(
-        source: fromCamera ? ImageSource.camera : ImageSource.gallery,
+        source: ImageSource.camera,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 90,
+      );
+      if (file == null) return;
+
+      setState(() => _isScanningVin = true);
+
+      final bytes = await file.readAsBytes();
+
+      // Single Gemini call for VIN extraction — no separate OCR step.
+      final vinText = await _gemini.extractVinFromImage(
+        imageBytes: bytes,
+        mimeType: 'image/jpeg',
+      );
+
+      // Extract 17-char VIN from the response
+      final vin = _extractVinFromText(vinText);
+
+      if (vin != null) {
+        setState(() => _vinCtrl.text = vin);
+        if (mounted) {
+          PSToast.show(context, message: 'VIN détecté : $vin');
+        }
+      } else {
+        if (mounted) {
+          PSToast.show(context,
+              message:
+                  'Aucun VIN valide détecté. Saisissez-le manuellement.',
+              type: PSToastType.info);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        PSToast.show(context,
+            message: 'Erreur OCR : $e', type: PSToastType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _isScanningVin = false);
+    }
+  }
+
+  /// Extracts the first valid 17-char VIN from OCR text.
+  String? _extractVinFromText(String text) {
+    // Strict VIN: 17 chars, no I/O/Q
+    final strict =
+        RegExp(r'\b([A-HJ-NPR-Z0-9]{17})\b');
+    final m = strict.firstMatch(text.toUpperCase());
+    if (m != null) return m.group(1);
+
+    // Relaxed: allow I/O/Q and fix them
+    final relaxed = RegExp(r'\b([A-Z0-9]{17})\b');
+    final m2 = relaxed.firstMatch(text.toUpperCase());
+    if (m2 != null) {
+      return m2
+          .group(1)!
+          .replaceAll('O', '0')
+          .replaceAll('I', '1')
+          .replaceAll('Q', '0');
+    }
+    return null;
+  }
+
+  // ── Photos ────────────────────────────────────────────────
+
+  /// Pick multiple photos from gallery at once.
+  Future<void> _pickMultipleFromGallery() async {
+    try {
+      final List<XFile> files = await _picker.pickMultiImage(
         maxWidth: 1600,
         maxHeight: 1600,
         imageQuality: 85,
       );
-      if (file == null) return;
-      final bytes = await file.readAsBytes();
-      setState(() => _photos.add(bytes));
+      if (files.isEmpty) return;
+      final newBytes = await Future.wait(files.map((f) => f.readAsBytes()));
+      setState(() => _photos.addAll(newBytes));
     } catch (e) {
       if (mounted) {
         PSToast.show(context,
-            message: 'Impossible d\'accéder à la caméra: $e',
-            type: PSToastType.error);
+            message: 'Erreur galerie : $e', type: PSToastType.error);
+      }
+    }
+  }
+
+  /// Take photos with camera one by one — loop until user cancels.
+  Future<void> _takeCameraPhotos() async {
+    Navigator.pop(context); // close bottom sheet
+    while (mounted) {
+      try {
+        final XFile? file = await _picker.pickImage(
+          source: ImageSource.camera,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 85,
+        );
+        if (file == null) break; // User cancelled — stop loop
+        final bytes = await file.readAsBytes();
+        if (mounted) setState(() => _photos.add(bytes));
+
+        // Ask if user wants another photo
+        if (mounted) {
+          final another = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Photo ajoutée'),
+              content: Text(
+                  '${_photos.length} photo(s) au total. Prendre une autre ?'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Non, terminer')),
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Oui')),
+              ],
+            ),
+          );
+          if (another != true) break;
+        }
+      } catch (e) {
+        if (mounted) {
+          PSToast.show(context,
+              message: 'Erreur caméra : $e', type: PSToastType.error);
+        }
+        break;
       }
     }
   }
@@ -100,19 +215,18 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
             ListTile(
               leading:
                   const Icon(LucideIcons.camera, color: AppColors.primary),
-              title: const Text('Prendre une photo'),
-              onTap: () {
-                Navigator.pop(context);
-                _addPhoto(fromCamera: true);
-              },
+              title: const Text('Caméra (plusieurs photos)'),
+              subtitle: const Text('Prendre plusieurs photos à la suite'),
+              onTap: _takeCameraPhotos,
             ),
             ListTile(
-              leading: const Icon(LucideIcons.image,
+              leading: const Icon(LucideIcons.images,
                   color: AppColors.textSecondary),
-              title: const Text('Choisir depuis la galerie'),
+              title: const Text('Galerie (sélection multiple)'),
+              subtitle: const Text('Choisir plusieurs photos d\'un coup'),
               onTap: () {
                 Navigator.pop(context);
-                _addPhoto(fromCamera: false);
+                _pickMultipleFromGallery();
               },
             ),
           ],
@@ -126,7 +240,8 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
   Future<void> _submit() async {
     final session = ref.read(sessionProvider);
     if (session == null || session.memberId.isEmpty) {
-      PSToast.show(context, message: 'Session expirée', type: PSToastType.error);
+      PSToast.show(context,
+          message: 'Session expirée', type: PSToastType.error);
       return;
     }
 
@@ -148,14 +263,12 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
     setState(() => _isSubmitting = true);
 
     try {
-      // Build photo map: photo_0, photo_1, ...
       final photoData = <String, List<int>>{};
       for (int i = 0; i < _photos.length; i++) {
         photoData['photo_$i'] = _photos[i];
       }
 
       if (_saveAsReserve) {
-        // Save to reserve_inspections
         final reserveRepo = ref.read(reserveRepositoryProvider);
         if (reserveRepo == null) throw Exception('Session expirée');
         final categories = ref.read(categoriesProvider).valueOrNull ?? [];
@@ -169,12 +282,12 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
           photoData: photoData,
           type: VehicleType.recente,
           km: int.tryParse(_kmCtrl.text.trim()),
-          notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+          notes:
+              _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
         );
         if (!mounted) return;
         PSToast.show(context, message: 'Véhicule ajouté à la réserve ✓');
       } else {
-        // Save to inspections
         final inspRepo = ref.read(inspectionRepositoryProvider);
         if (inspRepo == null) throw Exception('Session expirée');
         await inspRepo.addInspection(
@@ -183,7 +296,8 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
           type: VehicleType.recente,
           model: widget.prefilledVehicle?.model,
           km: int.tryParse(_kmCtrl.text.trim()),
-          notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+          notes:
+              _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
           photoData: photoData,
           memberId: session.memberId,
         );
@@ -193,7 +307,9 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
-        PSToast.show(context, message: e.toString(), type: PSToastType.error);
+        // Show the real error — strip the generic wrapper added by repositories
+        final msg = e.toString().replaceFirst('Exception: ', '');
+        PSToast.show(context, message: msg, type: PSToastType.error);
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -205,260 +321,340 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
   @override
   Widget build(BuildContext context) {
     final vesselsAsync = ref.watch(vesselsStreamProvider);
-    final activeVessels =
-        vesselsAsync.valueOrNull?.where((v) => v.status == 'actif').toList() ??
-            [];
+    final activeVessels = vesselsAsync.valueOrNull
+            ?.where((v) => v.status == 'actif')
+            .toList() ??
+        [];
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: PSAppBar(
-        title: 'Nouvelle inspection',
-        showBack: true,
-        onBack: () => Navigator.of(context).pop(),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // ── VIN ──────────────────────────────────────
-              PSInput(
-                controller: _vinCtrl,
-                label: 'Numéro de châssis (VIN)',
-                hint: 'Scanner ou saisir...',
-                isVin: true,
-                trailingIcon: LucideIcons.scanLine,
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text('${_vinCtrl.text.trim().length}/17',
-                  style: AppTypography.caption
-                      .copyWith(color: AppColors.textSecondary)),
-
-              const SizedBox(height: AppSpacing.xl),
-
-              // ── Réserve toggle ───────────────────────────
-              Container(
-                decoration: BoxDecoration(
-                  color: _saveAsReserve
-                      ? AppColors.primarySubtle
-                      : AppColors.surface,
-                  borderRadius:
-                      BorderRadius.circular(AppSpacing.radiusInput),
-                  border: Border.all(
-                    color: _saveAsReserve
-                        ? AppColors.primary
-                        : AppColors.border,
-                  ),
-                ),
-                child: SwitchListTile(
-                  value: _saveAsReserve,
-                  onChanged: (v) => setState(() => _saveAsReserve = v),
-                  title: Text(
-                    'Enregistrer dans la réserve',
-                    style: AppTypography.label.copyWith(
-                      color: _saveAsReserve
-                          ? AppColors.primary
-                          : AppColors.textPrimary,
-                    ),
-                  ),
-                  subtitle: Text(
-                    _saveAsReserve
-                        ? 'Ce véhicule sera ajouté à Ma Réserve'
-                        : 'Ce véhicule sera enregistré comme inspection',
-                    style: AppTypography.body12
-                        .copyWith(color: AppColors.textSecondary),
-                  ),
-                  activeColor: AppColors.primary,
-                  secondary: Icon(
-                    _saveAsReserve
-                        ? LucideIcons.archive
-                        : LucideIcons.clipboardCheck,
-                    color: _saveAsReserve
-                        ? AppColors.primary
-                        : AppColors.textSecondary,
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: AppSpacing.xl),
-
-              // ── Navire (only for formal inspection) ──────
-              if (!_saveAsReserve) ...[
-                Text('Navire',
-                    style: AppTypography.label
-                        .copyWith(color: AppColors.textSecondary)),
-                const SizedBox(height: AppSpacing.sm),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.base),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius:
-                        BorderRadius.circular(AppSpacing.radiusInput),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      isExpanded: true,
-                      value: _selectedVesselId,
-                      hint: const Text('Sélectionner un navire'),
-                      items: activeVessels
-                          .map((v) => DropdownMenuItem(
-                              value: v.id, child: Text(v.name)))
-                          .toList(),
-                      onChanged: (v) =>
-                          setState(() => _selectedVesselId = v),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-              ],
-
-              // ── Km ────────────────────────────────────────
-              PSInput(
-                controller: _kmCtrl,
-                label: 'Kilométrage (optionnel)',
-                hint: '0',
-                leadingIcon: LucideIcons.gauge,
-                keyboardType: TextInputType.number,
-              ),
-
-              const SizedBox(height: AppSpacing.xl),
-
-              // ── Photos ────────────────────────────────────
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: PSAppBar(
+            title: 'Nouvelle inspection',
+            showBack: true,
+            onBack: () => Navigator.of(context).pop(),
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Photos (${_photos.length})',
-                      style: AppTypography.label
-                          .copyWith(color: AppColors.textSecondary)),
-                  TextButton.icon(
-                    onPressed: _showPhotoSourcePicker,
-                    icon: const Icon(LucideIcons.camera, size: 18),
-                    label: const Text('Ajouter'),
+                  // ── VIN ──────────────────────────────────
+                  PSInput(
+                    controller: _vinCtrl,
+                    label: 'Numéro de châssis (VIN)',
+                    hint: 'Scanner ou saisir...',
+                    isVin: true,
+                    trailingIcon: _isScanningVin
+                        ? null
+                        : LucideIcons.scanLine,
+                    suffixIcon: _isScanningVin
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2),
+                            ),
+                          )
+                        : null,
+                    onTrailingTap: _isScanningVin ? null : _scanVin,
+                    onChanged: (_) => setState(() {}),
                   ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      Text('${_vinCtrl.text.trim().length}/17',
+                          style: AppTypography.caption
+                              .copyWith(color: AppColors.textSecondary)),
+                      const SizedBox(width: 8),
+                      if (_isScanningVin)
+                        Text('Analyse OCR en cours...',
+                            style: AppTypography.caption
+                                .copyWith(color: AppColors.primary)),
+                    ],
+                  ),
+
+                  const SizedBox(height: AppSpacing.xl),
+
+                  // ── Réserve toggle ───────────────────────
+                  Container(
+                    decoration: BoxDecoration(
+                      color: _saveAsReserve
+                          ? AppColors.primarySubtle
+                          : AppColors.surface,
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusInput),
+                      border: Border.all(
+                        color: _saveAsReserve
+                            ? AppColors.primary
+                            : AppColors.border,
+                      ),
+                    ),
+                    child: SwitchListTile(
+                      value: _saveAsReserve,
+                      onChanged: (v) =>
+                          setState(() => _saveAsReserve = v),
+                      title: Text(
+                        'Enregistrer dans la réserve',
+                        style: AppTypography.label.copyWith(
+                          color: _saveAsReserve
+                              ? AppColors.primary
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        _saveAsReserve
+                            ? 'Ce véhicule sera ajouté à Ma Réserve'
+                            : 'Inspection formelle avec navire',
+                        style: AppTypography.body12
+                            .copyWith(color: AppColors.textSecondary),
+                      ),
+                      activeColor: AppColors.primary,
+                      secondary: Icon(
+                        _saveAsReserve
+                            ? LucideIcons.archive
+                            : LucideIcons.clipboardCheck,
+                        color: _saveAsReserve
+                            ? AppColors.primary
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: AppSpacing.xl),
+
+                  // ── Navire ───────────────────────────────
+                  if (!_saveAsReserve) ...[
+                    Text('Navire',
+                        style: AppTypography.label
+                            .copyWith(color: AppColors.textSecondary)),
+                    const SizedBox(height: AppSpacing.sm),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.base),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(
+                            AppSpacing.radiusInput),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          isExpanded: true,
+                          value: _selectedVesselId,
+                          hint: const Text('Sélectionner un navire'),
+                          items: activeVessels
+                              .map((v) => DropdownMenuItem(
+                                  value: v.id,
+                                  child: Text(v.name)))
+                              .toList(),
+                          onChanged: (v) =>
+                              setState(() => _selectedVesselId = v),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+
+                  // ── Km ───────────────────────────────────
+                  PSInput(
+                    controller: _kmCtrl,
+                    label: 'Kilométrage (optionnel)',
+                    hint: '0',
+                    leadingIcon: LucideIcons.gauge,
+                    keyboardType: TextInputType.number,
+                  ),
+
+                  const SizedBox(height: AppSpacing.xl),
+
+                  // ── Photos ───────────────────────────────
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Photos (${_photos.length})',
+                          style: AppTypography.label
+                              .copyWith(color: AppColors.textSecondary)),
+                      TextButton.icon(
+                        onPressed: _showPhotoSourcePicker,
+                        icon: const Icon(LucideIcons.camera, size: 18),
+                        label: const Text('Ajouter'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+
+                  if (_photos.isEmpty)
+                    GestureDetector(
+                      onTap: _showPhotoSourcePicker,
+                      child: Container(
+                        height: 110,
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(
+                              AppSpacing.radiusCard),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(LucideIcons.camera,
+                                size: 32, color: AppColors.textMuted),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Appuyez pour ajouter des photos',
+                              style: AppTypography.body13
+                                  .copyWith(color: AppColors.textMuted),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Caméra ou galerie — plusieurs à la fois',
+                              style: AppTypography.caption
+                                  .copyWith(color: AppColors.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    SizedBox(
+                      height: 110,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _photos.length + 1,
+                        separatorBuilder: (_, __) =>
+                            const SizedBox(width: 8),
+                        itemBuilder: (ctx, i) {
+                          if (i == _photos.length) {
+                            return GestureDetector(
+                              onTap: _showPhotoSourcePicker,
+                              child: Container(
+                                width: 110,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primarySubtle,
+                                  borderRadius:
+                                      BorderRadius.circular(8),
+                                  border: Border.all(
+                                      color: AppColors.primary
+                                          .withOpacity(0.3)),
+                                ),
+                                child: const Icon(LucideIcons.plus,
+                                    color: AppColors.primary),
+                              ),
+                            );
+                          }
+                          return Stack(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.memory(
+                                  _photos[i],
+                                  width: 110,
+                                  height: 110,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: GestureDetector(
+                                  onTap: () => setState(
+                                      () => _photos.removeAt(i)),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: const BoxDecoration(
+                                      color: Colors.black54,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(LucideIcons.x,
+                                        size: 14,
+                                        color: Colors.white),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+
+                  const SizedBox(height: AppSpacing.xl),
+
+                  // ── Notes ────────────────────────────────
+                  PSInput(
+                    controller: _notesCtrl,
+                    label: 'Observations (optionnel)',
+                    hint: 'Observations, état du véhicule...',
+                    maxLines: 3,
+                  ),
+
+                  const SizedBox(height: AppSpacing.xxxl),
+
+                  PSButton(
+                    label: _saveAsReserve
+                        ? 'Ajouter à la réserve'
+                        : 'Enregistrer l\'inspection',
+                    isLoading: _isSubmitting,
+                    onPressed: _isSubmitting ? null : _submit,
+                    isFullWidth: true,
+                  ),
+
+                  const SizedBox(height: AppSpacing.xl),
                 ],
               ),
-              const SizedBox(height: AppSpacing.sm),
-
-              if (_photos.isEmpty)
-                GestureDetector(
-                  onTap: _showPhotoSourcePicker,
-                  child: Container(
-                    height: 100,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius:
-                          BorderRadius.circular(AppSpacing.radiusCard),
-                      border: Border.all(
-                          color: AppColors.border,
-                          style: BorderStyle.solid),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(LucideIcons.camera,
-                            size: 32, color: AppColors.textMuted),
-                        const SizedBox(height: 8),
-                        Text('Appuyez pour ajouter des photos',
-                            style: AppTypography.body13
-                                .copyWith(color: AppColors.textMuted)),
-                      ],
-                    ),
-                  ),
-                )
-              else
-                SizedBox(
-                  height: 100,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _photos.length + 1,
-                    separatorBuilder: (_, __) =>
-                        const SizedBox(width: 8),
-                    itemBuilder: (ctx, i) {
-                      if (i == _photos.length) {
-                        // Add more button
-                        return GestureDetector(
-                          onTap: _showPhotoSourcePicker,
-                          child: Container(
-                            width: 100,
-                            decoration: BoxDecoration(
-                              color: AppColors.primarySubtle,
-                              borderRadius:
-                                  BorderRadius.circular(8),
-                              border: Border.all(
-                                  color: AppColors.primary
-                                      .withOpacity(0.3)),
-                            ),
-                            child: Icon(LucideIcons.plus,
-                                color: AppColors.primary),
-                          ),
-                        );
-                      }
-                      // Photo thumbnail with delete
-                      return Stack(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Image.memory(
-                              _photos[i],
-                              width: 100,
-                              height: 100,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                          Positioned(
-                            top: 4,
-                            right: 4,
-                            child: GestureDetector(
-                              onTap: () =>
-                                  setState(() => _photos.removeAt(i)),
-                              child: Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: const BoxDecoration(
-                                  color: Colors.black54,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(LucideIcons.x,
-                                    size: 14, color: Colors.white),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-
-              const SizedBox(height: AppSpacing.xl),
-
-              // ── Notes ─────────────────────────────────────
-              PSInput(
-                controller: _notesCtrl,
-                label: 'Observations (optionnel)',
-                hint: 'Observations, état du véhicule...',
-                maxLines: 3,
-              ),
-
-              const SizedBox(height: AppSpacing.xxxl),
-
-              PSButton(
-                label: _saveAsReserve
-                    ? 'Ajouter à la réserve'
-                    : 'Enregistrer l\'inspection',
-                isLoading: _isSubmitting,
-                onPressed: _submit,
-                isFullWidth: true,
-              ),
-
-              const SizedBox(height: AppSpacing.xl),
-            ],
+            ),
           ),
         ),
-      ),
+
+        // ── Full-screen saving overlay ────────────────────
+        if (_isSubmitting)
+          Container(
+            color: Colors.black.withOpacity(0.35),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 32, vertical: 24),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.15),
+                      blurRadius: 20,
+                    )
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: 16),
+                    Text(
+                      _saveAsReserve
+                          ? 'Ajout à la réserve...'
+                          : 'Enregistrement...',
+                      style: AppTypography.body14
+                          .copyWith(color: AppColors.textPrimary),
+                    ),
+                    if (_photos.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Upload de ${_photos.length} photo(s)',
+                          style: AppTypography.body12
+                              .copyWith(color: AppColors.textSecondary),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

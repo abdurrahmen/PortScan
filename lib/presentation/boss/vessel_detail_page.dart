@@ -18,6 +18,7 @@ import '../../data/repositories/vehicle_repository.dart';
 import '../../data/repositories/vessel_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../features/import/screens/import_screen.dart';
+import '../../core/widgets/vehicle_form_sheet.dart';
 import '../employee/pending_vehicle_action_sheet.dart';
 
 class VesselDetailPage extends ConsumerStatefulWidget {
@@ -100,6 +101,19 @@ class _VesselDetailPageState extends ConsumerState<VesselDetailPage> {
                 ),
               ],
       ),
+      // FAB: add vehicle manually (boss only)
+      floatingActionButton: widget.isReadOnly
+          ? null
+          : FloatingActionButton(
+              onPressed: () async {
+                await VehicleFormSheet.show(
+                  context,
+                  defaultVesselId: widget.vessel.id,
+                );
+              },
+              backgroundColor: AppColors.primary,
+              child: const Icon(LucideIcons.plus, color: Colors.white),
+            ),
       body: vehiclesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text('Erreur: $err')),
@@ -222,6 +236,14 @@ class _VesselDetailPageState extends ConsumerState<VesselDetailPage> {
                                 VehicleDetailSheet.show(context, vehicle: v);
                               }
                             },
+                            onLongPress: widget.isReadOnly
+                                ? null
+                                : () async {
+                                    await VehicleFormSheet.show(
+                                      context,
+                                      existingVehicle: v,
+                                    );
+                                  },
                             title: Row(
                               children: [
                                 PsVinChip(

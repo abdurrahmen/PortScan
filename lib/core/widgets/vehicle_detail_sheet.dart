@@ -15,6 +15,7 @@ import '../../data/repositories/vessel_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/inspection_repository.dart';
 import 'ps_chip.dart';
+import 'vehicle_form_sheet.dart';
 
 class VehicleDetailSheet extends ConsumerWidget {
   final Vehicle vehicle;
@@ -34,6 +35,10 @@ class VehicleDetailSheet extends ConsumerWidget {
         builder: (context, scrollController) => VehicleDetailSheet(vehicle: vehicle),
       ),
     );
+  }
+
+  static void _openEdit(BuildContext context, Vehicle vehicle) {
+    VehicleFormSheet.show(context, existingVehicle: vehicle);
   }
 
   @override
@@ -168,6 +173,8 @@ class VehicleDetailSheet extends ConsumerWidget {
                         // Info Rows
                         _buildInfoRow('Modèle', vehicle.model),
                         _buildInfoRow('Navire', vessel.name),
+                        if (vehicle.transiteur != null && vehicle.transiteur!.isNotEmpty)
+                          _buildInfoRow('Transitaire', vehicle.transiteur!),
                         if (category != null)
                           _buildInfoRowWithWidget(
                             'Catégorie',
@@ -240,18 +247,44 @@ class VehicleDetailSheet extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                // Close button
-                OutlinedButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    side: const BorderSide(color: AppColors.border),
-                  ),
-                  child: Text(
-                    'Fermer',
-                    style: AppTypography.label.copyWith(color: AppColors.textPrimary),
-                  ),
+                // Action buttons row
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          side: const BorderSide(color: AppColors.border),
+                        ),
+                        child: Text(
+                          'Fermer',
+                          style: AppTypography.label.copyWith(color: AppColors.textPrimary),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          _openEdit(context, vehicle);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        icon: const Icon(LucideIcons.pencil, size: 16),
+                        label: Text(
+                          'Modifier',
+                          style: AppTypography.label.copyWith(color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

@@ -32,6 +32,23 @@ abstract class VehicleRepository {
   Stream<List<Vehicle>> watchVehiclesForVessel(String vesselId);
   Stream<List<Vehicle>> watchAllVehicles();
   Future<void> updateVehicleStatus(String vin, VehicleStatus status);
+  Future<void> addVehicle({
+    required String vin,
+    required String vesselId,
+    String? model,
+    String? transiteur,
+    String? categoryId,
+    bool urgent,
+  });
+  Future<void> updateVehicle({
+    required String vin,
+    String? model,
+    String? transiteur,
+    String? categoryId,
+    String? vesselId,
+    bool? urgent,
+  });
+  Future<void> deleteVehicle(String vin);
 }
 
 class MockVehicleRepository implements VehicleRepository {
@@ -109,6 +126,29 @@ class MockVehicleRepository implements VehicleRepository {
       }
     }
   }
+
+  @override
+  Future<void> addVehicle({
+    required String vin,
+    required String vesselId,
+    String? model,
+    String? transiteur,
+    String? categoryId,
+    bool urgent = false,
+  }) async {}
+
+  @override
+  Future<void> updateVehicle({
+    required String vin,
+    String? model,
+    String? transiteur,
+    String? categoryId,
+    String? vesselId,
+    bool? urgent,
+  }) async {}
+
+  @override
+  Future<void> deleteVehicle(String vin) async {}
 }
 
 class SupabaseVehicleRepository implements VehicleRepository {
@@ -264,7 +304,6 @@ class SupabaseVehicleRepository implements VehicleRepository {
         updates['done_at'] = DateTime.now().toUtc().toIso8601String();
       }
       if (dbState == 'pending') {
-        // Reset all find-related fields when reverting to pending
         updates['found_by_member_id'] = null;
         updates['found_at'] = null;
         updates['done_at'] = null;
@@ -274,6 +313,79 @@ class SupabaseVehicleRepository implements VehicleRepository {
       await supabase
           .from('vehicles')
           .update(updates)
+          .eq('company_id', companyId)
+          .eq('vin', vin);
+    } on PostgrestException catch (e) {
+      throw AppException('Erreur base de données: ${e.message}');
+    } catch (e) {
+      throw AppException('Erreur de connexion. Vérifiez votre réseau.');
+    }
+  }
+
+  @override
+  Future<void> addVehicle({
+    required String vin,
+    required String vesselId,
+    String? model,
+    String? transiteur,
+    String? categoryId,
+    bool urgent = false,
+  }) async {
+    try {
+      await supabase.from('vehicles').insert({
+        'vin': vin.trim().toUpperCase(),
+        'company_id': companyId,
+        'vessel_id': vesselId,
+        'model': model?.trim().isEmpty == true ? null : model?.trim(),
+        'transiteur': transiteur?.trim().isEmpty == true ? null : transiteur?.trim(),
+        'category_id': categoryId?.isEmpty == true ? null : categoryId,
+        'state': 'pending',
+        'urgent': urgent,
+        'reserve_matched': false,
+      });
+    } on PostgrestException catch (e) {
+      throw AppException('Erreur base de données: ${e.message}');
+    } catch (e) {
+      throw AppException('Erreur de connexion. Vérifiez votre réseau.');
+    }
+  }
+
+  @override
+  Future<void> updateVehicle({
+    required String vin,
+    String? model,
+    String? transiteur,
+    String? categoryId,
+    String? vesselId,
+    bool? urgent,
+  }) async {
+    try {
+      final Map<String, dynamic> updates = {};
+      if (model != null) updates['model'] = model.trim().isEmpty ? null : model.trim();
+      if (transiteur != null) updates['transiteur'] = transiteur.trim().isEmpty ? null : transiteur.trim();
+      if (categoryId != null) updates['category_id'] = categoryId.isEmpty ? null : categoryId;
+      if (vesselId != null) updates['vessel_id'] = vesselId;
+      if (urgent != null) updates['urgent'] = urgent;
+      if (updates.isEmpty) return;
+
+      await supabase
+          .from('vehicles')
+          .update(updates)
+          .eq('company_id', companyId)
+          .eq('vin', vin);
+    } on PostgrestException catch (e) {
+      throw AppException('Erreur base de données: ${e.message}');
+    } catch (e) {
+      throw AppException('Erreur de connexion. Vérifiez votre réseau.');
+    }
+  }
+
+  @override
+  Future<void> deleteVehicle(String vin) async {
+    try {
+      await supabase
+          .from('vehicles')
+          .delete()
           .eq('company_id', companyId)
           .eq('vin', vin);
     } on PostgrestException catch (e) {

@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -347,6 +349,20 @@ class VehicleDetailSheet extends ConsumerWidget {
     );
   }
 
+  /// Decodes a "data:image/jpeg;base64,..." URI to raw bytes.
+  static Uint8List _decodeBase64Photo(String dataUri) {
+    final comma = dataUri.indexOf(',');
+    final b64 = comma >= 0 ? dataUri.substring(comma + 1) : dataUri;
+    return base64Decode(b64);
+  }
+
+  static Widget _photoErrorBox() => Container(
+        width: 80,
+        height: 80,
+        color: AppColors.border,
+        child: const Icon(LucideIcons.image, color: AppColors.textMuted),
+      );
+
   Widget _buildPhotosSection(BuildContext context, List<String> photoUrls) {
     if (photoUrls.isEmpty) {
       return Container(
@@ -377,37 +393,33 @@ class VehicleDetailSheet extends ConsumerWidget {
         separatorBuilder: (context, index) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final url = photoUrls[index];
+          final isBase64 = url.startsWith('data:image');
           return GestureDetector(
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => _FullScreenPhotoViewer(photoUrls: photoUrls, initialIndex: index),
+                  builder: (_) => _FullScreenPhotoViewer(
+                      photoUrls: photoUrls, initialIndex: index),
                 ),
               );
             },
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                url,
-                width: 80,
-                height: 80,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  // Fallback for local assets
-                  return Image.asset(
-                    url,
-                    width: 80,
-                    height: 80,
-                    fit: BoxFit.cover,
-                    errorBuilder: (ctx, err, st) => Container(
+              child: isBase64
+                  ? Image.memory(
+                      _decodeBase64Photo(url),
                       width: 80,
                       height: 80,
-                      color: AppColors.border,
-                      child: const Icon(LucideIcons.image, color: AppColors.textMuted),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _photoErrorBox(),
+                    )
+                  : Image.network(
+                      url,
+                      width: 80,
+                      height: 80,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _photoErrorBox(),
                     ),
-                  );
-                },
-              ),
             ),
           );
         },
@@ -436,10 +448,17 @@ class _FullScreenPhotoViewer extends StatelessWidget {
         scrollPhysics: const BouncingScrollPhysics(),
         builder: (BuildContext context, int index) {
           final url = photoUrls[index];
+          final isBase64 = url.startsWith('data:image');
+          ImageProvider imageProvider;
+          if (isBase64) {
+            final comma = url.indexOf(',');
+            final b64 = comma >= 0 ? url.substring(comma + 1) : url;
+            imageProvider = MemoryImage(base64Decode(b64));
+          } else {
+            imageProvider = NetworkImage(url);
+          }
           return PhotoViewGalleryPageOptions(
-            imageProvider: url.startsWith('http')
-                ? NetworkImage(url)
-                : AssetImage(url) as ImageProvider,
+            imageProvider: imageProvider,
             initialScale: PhotoViewComputedScale.contained,
             heroAttributes: PhotoViewHeroAttributes(tag: url),
           );

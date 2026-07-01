@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -190,23 +191,14 @@ class SupabaseInspectionRepository implements InspectionRepository {
   }) async {
     try {
       final inspectionId = _generateUuid();
-      final Map<String, String> photoUrls = {};
 
+      // Store photos as base64 data URIs directly in the JSONB column.
+      // This avoids Supabase Storage RLS entirely and works offline.
+      // Key format:  { "photo_0": "data:image/jpeg;base64,..." }
+      final Map<String, String> photoMap = {};
       for (var entry in photoData.entries) {
-        final key = entry.key;
-        final bytes = entry.value;
-        final path = '$companyId/$inspectionId/$key.jpg';
-
-        await supabase.storage
-            .from('inspection-photos')
-            .uploadBinary(
-              path,
-              Uint8List.fromList(bytes),
-              fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
-            );
-
-        final publicUrl = supabase.storage.from('inspection-photos').getPublicUrl(path);
-        photoUrls[key] = publicUrl;
+        final b64 = base64Encode(Uint8List.fromList(entry.value));
+        photoMap[entry.key] = 'data:image/jpeg;base64,$b64';
       }
 
       await supabase.from('inspections').insert({
@@ -218,7 +210,7 @@ class SupabaseInspectionRepository implements InspectionRepository {
         'model': model,
         'km': km,
         'notes': notes,
-        'photos': photoUrls,
+        'photos': photoMap,
         'member_id': memberId,
       });
     } on PostgrestException catch (e) {

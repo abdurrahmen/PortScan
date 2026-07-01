@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -203,23 +204,12 @@ class SupabaseReserveRepository implements ReserveRepository {
   }) async {
     try {
       final reserveId = _generateUuid();
-      final Map<String, String> photoUrls = {};
 
+      // Store photos as base64 data URIs in JSONB — no Storage RLS needed.
+      final Map<String, String> photoMap = {};
       for (var entry in photoData.entries) {
-        final key = entry.key;
-        final bytes = entry.value;
-        final path = '$companyId/reserve_$reserveId/$key.jpg';
-
-        await supabase.storage
-            .from('inspection-photos')
-            .uploadBinary(
-              path,
-              Uint8List.fromList(bytes),
-              fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
-            );
-
-        final publicUrl = supabase.storage.from('inspection-photos').getPublicUrl(path);
-        photoUrls[key] = publicUrl;
+        final b64 = base64Encode(Uint8List.fromList(entry.value));
+        photoMap[entry.key] = 'data:image/jpeg;base64,$b64';
       }
 
       await supabase.from('reserve_inspections').insert({
@@ -231,7 +221,7 @@ class SupabaseReserveRepository implements ReserveRepository {
         'model': model,
         'km': km,
         'notes': notes,
-        'photos': photoUrls,
+        'photos': photoMap,
         'state': 'captured',
         'member_id': employeeId,
       });

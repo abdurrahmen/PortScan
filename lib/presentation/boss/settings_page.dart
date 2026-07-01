@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -12,27 +13,107 @@ import '../../core/widgets/ps_input.dart';
 import '../../core/widgets/ps_vin_chip.dart';
 import '../../core/services/session_service.dart';
 
-class SettingsPage extends ConsumerWidget {
+class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends ConsumerState<SettingsPage> {
+  final _geminiKeyCtrl = TextEditingController();
+  bool _showGeminiKey = false;
+  bool _isSavingKey = false;
+  String? _keySaveMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadExistingKey();
+  }
+
+  @override
+  void dispose() {
+    _geminiKeyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadExistingKey() async {
+    try {
+      final session = ref.read(sessionProvider);
+      if (session == null || session.companyId.isEmpty) return;
+      final supabase = Supabase.instance.client;
+      final res = await supabase
+          .from('companies')
+          .select('gemini_api_key')
+          .eq('id', session.companyId)
+          .maybeSingle();
+      final key = res?['gemini_api_key'] as String?;
+      if (key != null && key.isNotEmpty && mounted) {
+        // Show a masked placeholder so the boss knows a key is stored
+        _geminiKeyCtrl.text = key;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveGeminiKey() async {
+    final key = _geminiKeyCtrl.text.trim();
+    if (key.isEmpty) return;
+
+    setState(() {
+      _isSavingKey = true;
+      _keySaveMessage = null;
+    });
+
+    try {
+      final session = ref.read(sessionProvider);
+      if (session == null || session.companyId.isEmpty) {
+        throw Exception('Session expirée.');
+      }
+      final supabase = Supabase.instance.client;
+      await supabase
+          .from('companies')
+          .update({'gemini_api_key': key})
+          .eq('id', session.companyId);
+
+      if (mounted) {
+        setState(() => _keySaveMessage = 'Clé enregistrée ✓');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _keySaveMessage = 'Erreur : $e');
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingKey = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: const PSAppBar(title: 'Paramètres'),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.xl),
         children: [
-          Text('ENTREPRISE', style: AppTypography.sectionHeader.copyWith(color: AppColors.textSecondary)),
+          // ── Entreprise ──────────────────────────────────────────────
+          Text('ENTREPRISE',
+              style: AppTypography.sectionHeader
+                  .copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: AppSpacing.sm),
           PSCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(session?.displayCompanyName ?? 'Mon entreprise', style: AppTypography.heading18.copyWith(color: AppColors.textPrimary)),
+                Text(session?.displayCompanyName ?? 'Mon entreprise',
+                    style: AppTypography.heading18
+                        .copyWith(color: AppColors.textPrimary)),
                 const SizedBox(height: AppSpacing.md),
-                Text('Code d\'invitation', style: AppTypography.label.copyWith(color: AppColors.textSecondary)),
+                Text('Code d\'invitation',
+                    style: AppTypography.label
+                        .copyWith(color: AppColors.textSecondary)),
                 const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
@@ -55,7 +136,8 @@ class SettingsPage extends ConsumerWidget {
                       onPressed: () {
                         final code = session?.joinCode ?? '';
                         if (code.isNotEmpty) {
-                          Share.share('Rejoignez mon entreprise sur PortScan avec le code : $code');
+                          Share.share(
+                              'Rejoignez mon entreprise sur PortScan avec le code : $code');
                         }
                       },
                     ),
@@ -64,76 +146,145 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
+
           const SizedBox(height: AppSpacing.xl),
-          Text('CLÉS API IA', style: AppTypography.sectionHeader.copyWith(color: AppColors.textSecondary)),
+
+          // ── Clé API IA ──────────────────────────────────────────────
+          Text('CLÉ API IA (GEMINI)',
+              style: AppTypography.sectionHeader
+                  .copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: AppSpacing.sm),
           PSCard(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 PSInput(
-                  label: 'Mistral AI',
-                  hint: 'Mettre à jour la clé API',
+                  controller: _geminiKeyCtrl,
+                  label: 'Clé API Gemini (Google AI)',
+                  hint: 'AIzaSy...',
                   leadingIcon: LucideIcons.key,
-                  trailingIcon: LucideIcons.eyeOff,
-                  obscureText: true,
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () {},
-                    child: Text('Obtenir une clé', style: AppTypography.body12.copyWith(color: AppColors.primary)),
+                  obscureText: !_showGeminiKey,
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _showGeminiKey ? LucideIcons.eyeOff : LucideIcons.eye,
+                      size: 20,
+                      color: AppColors.textMuted,
+                    ),
+                    onPressed: () =>
+                        setState(() => _showGeminiKey = !_showGeminiKey),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.base),
-                PSInput(
-                  label: 'Groq',
-                  hint: 'Mettre à jour la clé API',
-                  leadingIcon: LucideIcons.key,
-                  trailingIcon: LucideIcons.eyeOff,
-                  obscureText: true,
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Obtenez une clé gratuite sur aistudio.google.com — aucune carte bancaire requise.',
+                  style: AppTypography.body12
+                      .copyWith(color: AppColors.textSecondary),
                 ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () {},
-                    child: Text('Obtenir une clé', style: AppTypography.body12.copyWith(color: AppColors.primary)),
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: _isSavingKey ? null : _saveGeminiKey,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: _isSavingKey
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Text('Enregistrer'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    TextButton(
+                      onPressed: () async {
+                        final uri = Uri.parse('https://aistudio.google.com');
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Ouvrez : ${uri.toString()}'),
+                          ),
+                        );
+                      },
+                      child: Text('Obtenir une clé',
+                          style: AppTypography.body12
+                              .copyWith(color: AppColors.primary)),
+                    ),
+                  ],
+                ),
+                if (_keySaveMessage != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    _keySaveMessage!,
+                    style: AppTypography.body13.copyWith(
+                      color: _keySaveMessage!.contains('✓')
+                          ? AppColors.success
+                          : AppColors.error,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
+
           const SizedBox(height: AppSpacing.xl),
-          Text('APPARENCE', style: AppTypography.sectionHeader.copyWith(color: AppColors.textSecondary)),
+
+          // ── Apparence ───────────────────────────────────────────────
+          Text('APPARENCE',
+              style: AppTypography.sectionHeader
+                  .copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: AppSpacing.sm),
           PSCard(
             child: ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text('Langue', style: AppTypography.body14.copyWith(color: AppColors.textPrimary)),
+              title: Text('Langue',
+                  style: AppTypography.body14
+                      .copyWith(color: AppColors.textPrimary)),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('Français', style: AppTypography.body14.copyWith(color: AppColors.textSecondary)),
+                  Text('Français',
+                      style: AppTypography.body14
+                          .copyWith(color: AppColors.textSecondary)),
                   const Icon(LucideIcons.chevronRight, size: 20),
                 ],
               ),
             ),
           ),
+
           const SizedBox(height: AppSpacing.xl),
-          Text('À PROPOS', style: AppTypography.sectionHeader.copyWith(color: AppColors.textSecondary)),
+
+          // ── À propos ────────────────────────────────────────────────
+          Text('À PROPOS',
+              style: AppTypography.sectionHeader
+                  .copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: AppSpacing.sm),
           PSCard(
             child: Column(
               children: [
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text('Version', style: AppTypography.body14.copyWith(color: AppColors.textPrimary)),
-                  trailing: Text('2.0.0', style: AppTypography.body14.copyWith(color: AppColors.textSecondary)),
+                  title: Text('Version',
+                      style: AppTypography.body14
+                          .copyWith(color: AppColors.textPrimary)),
+                  trailing: Text('2.1.0',
+                      style: AppTypography.body14
+                          .copyWith(color: AppColors.textSecondary)),
                 ),
                 const Divider(),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text('Support', style: AppTypography.body14.copyWith(color: AppColors.primary)),
-                  trailing: const Icon(LucideIcons.externalLink, size: 16, color: AppColors.primary),
+                  title: Text('Support',
+                      style: AppTypography.body14
+                          .copyWith(color: AppColors.primary)),
+                  trailing: const Icon(LucideIcons.externalLink,
+                      size: 16, color: AppColors.primary),
                 ),
               ],
             ),

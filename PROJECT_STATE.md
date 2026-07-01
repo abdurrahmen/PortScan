@@ -155,7 +155,53 @@ The updated `supabase_schema.sql` must be re-run in the Supabase SQL Editor to a
 - Chat DMs scoped correctly per user
 - Text uses Plus Jakarta Sans / Inter (fetched from Google Fonts CDN, cached after first launch)
 
-## 7. Technical Constraints & Tips
+## AI Pipeline Migration — Mistral + Groq → Single Gemini Call (completed: 2026-07-04)
+
+### What changed
+- **Deleted** `lib/core/services/mistral_service.dart` and `lib/core/services/groq_service.dart`
+- **Created** `lib/core/services/gemini_service.dart` — single service, three methods:
+  - `extractVehiclesFromDocument()` — PDF or image → one Gemini call → structured JSON
+  - `extractVehiclesFromText()` — docx/txt/csv text → one Gemini call → structured JSON
+  - `extractVinFromImage()` — camera scan in new_inspection_page → focused VIN extraction
+- **Rewrote** `import_notifier.dart` processQueue() AI block: removed the per-page PDF rendering loop and the two-step Mistral OCR → Groq extraction pipeline. Each file now costs exactly one Gemini API call regardless of page count.
+- **Added** `_resolveGeminiKey()` in ImportNotifier: prefers the `gemini_api_key` stored in the `companies` Supabase table (boss-editable), falls back to `GEMINI_API_KEY` in `.env.local`.
+- **Updated** `settings_page.dart`: replaced Mistral + Groq key inputs with a single Gemini key field that reads/writes `companies.gemini_api_key`.
+- **Updated** `main.dart`: removed MISTRAL_API_KEY / GROQ_API_KEY debug logging, replaced with GEMINI_API_KEY log.
+- **Removed** `MISTRAL_API_KEY` and `GROQ_API_KEY` from `.env.local` — only `GEMINI_API_KEY` remains.
+- **Updated** `db_fresh_schema.sql` and `supabase_schema.sql`: `companies` table now has `gemini_api_key TEXT` instead of `mistral_api_key` / `groq_api_key`.
+
+### Supabase migration to run
+```sql
+ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS gemini_api_key TEXT;
+ALTER TABLE public.companies DROP COLUMN IF EXISTS mistral_api_key;
+ALTER TABLE public.companies DROP COLUMN IF EXISTS groq_api_key;
+```
+
+### Why better
+| Old (Mistral + Groq) | New (Gemini) |
+|---|---|
+| Up to N_pages + 2 API calls per PDF | 1 API call per file |
+| Two API keys to manage | One API key |
+| Separate OCR stage → JSON parse stage | Single call returns guaranteed JSON via responseSchema |
+| pdfx page-by-page rendering loop | Raw PDF bytes sent directly — Gemini reads natively |
+| JSON parse failures required regex fallback | responseSchema enforces output shape — no parse failures |
+
+### Model
+`gemini-2.5-flash` — free tier at aistudio.google.com, no credit card required.
+Quota varies — displayed in Settings as "selon votre quota Google AI Studio".
+
+### Untouched (architecture preserved)
+- Repository pattern (VesselRepository, VehicleRepository, etc.)
+- ImportNotifier public API (pickFiles, removeFile, processQueue, importSelected, toggleSelection, updateReviewItem)
+- ImportState, ImportFile, ExtractedVehicle model shapes
+- ImportScreen / ReviewScreen UI
+- Reserve auto-match RPC (match_reserve_on_import)
+- Local regex VIN fallback (still runs Stage 1 for docx/txt/csv)
+- Result merging logic
+
+### flutter analyze: 0 errors
+
+
 - **Renderer**: Use CanvasKit for best visual fidelity, but note that the HTML renderer might be faster for simple web debugging.
 - **Icons**: Prefer `LucideIcons` via `lucide_icons_flutter`. `phosphor_flutter` is present but should be used sparingly due to compatibility issues in newer Flutter versions.
 - **Fonts**: Do not enable runtime fetching without bundling fonts in `assets/` first.

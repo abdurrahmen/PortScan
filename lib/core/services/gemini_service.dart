@@ -217,13 +217,43 @@ Retourne un objet JSON respectant strictement le schema fourni.
     if (candidates == null || candidates.isEmpty) {
       final feedback = raw['promptFeedback'];
       if (feedback != null) {
-        throw Exception(
-            'Document rejeté par Gemini : ${feedback['blockReason'] ?? 'raison inconnue'}');
+        final reason = feedback['blockReason'] as String? ?? 'raison inconnue';
+        throw GeminiException(
+          code: 0,
+          kind: GeminiErrorKind.badRequest,
+          message: '🚫 Document bloqué par Gemini : $reason. '
+              'Le contenu du fichier a déclenché un filtre de sécurité.',
+        );
       }
-      throw Exception('Aucune réponse de Gemini.');
+      throw GeminiException(
+        code: 0,
+        kind: GeminiErrorKind.unknown,
+        message: 'Aucune réponse de Gemini. Réessayez.',
+      );
     }
 
-    final content = candidates[0]['content'];
+    final candidate = candidates[0] as Map<String, dynamic>;
+
+    // Check finish reason — SAFETY or RECITATION means content was blocked
+    final finishReason = candidate['finishReason'] as String?;
+    if (finishReason == 'SAFETY' || finishReason == 'RECITATION') {
+      throw GeminiException(
+        code: 0,
+        kind: GeminiErrorKind.badRequest,
+        message: '🚫 Document rejeté par Gemini (filtre : $finishReason). '
+            'Le contenu du fichier a déclenché un filtre de sécurité.',
+      );
+    }
+
+    final content = candidate['content'] as Map<String, dynamic>?;
+    if (content == null) {
+      throw GeminiException(
+        code: 0,
+        kind: GeminiErrorKind.unknown,
+        message: 'Réponse Gemini vide (finishReason: $finishReason). Réessayez.',
+      );
+    }
+
     final parts = content['parts'] as List;
     final rawText = parts[0]['text'] as String;
 
@@ -232,11 +262,20 @@ Retourne un objet JSON respectant strictement le schema fourni.
           '[GEMINI] Raw JSON preview: ${rawText.substring(0, rawText.length.clamp(0, 400))}');
     }
 
-    final parsed = jsonDecode(rawText) as Map<String, dynamic>;
-    final count = (parsed['vehicles'] as List?)?.length ?? 0;
-    if (kDebugMode) debugPrint('[GEMINI] Parsed $count vehicle(s)');
-
-    return parsed;
+    try {
+      final parsed = jsonDecode(rawText) as Map<String, dynamic>;
+      final count = (parsed['vehicles'] as List?)?.length ?? 0;
+      if (kDebugMode) debugPrint('[GEMINI] Parsed $count vehicle(s)');
+      return parsed;
+    } on FormatException catch (e) {
+      if (kDebugMode) debugPrint('[GEMINI] JSON parse failed: $e\nRaw: $rawText');
+      throw GeminiException(
+        code: 0,
+        kind: GeminiErrorKind.unknown,
+        message: 'La réponse Gemini n\'est pas un JSON valide. '
+            'Réessayez — cela arrive rarement avec gemini-2.5-flash.',
+      );
+    }
   }
 
   Future<Map<String, dynamic>> _sendRaw(Map<String, dynamic> body) async {
@@ -256,25 +295,136 @@ Retourne un objet JSON respectant strictement le schema fourni.
         debugPrint('[GEMINI] HTTP ${response.statusCode}');
       }
 
-      if (response.statusCode == 401 || response.statusCode == 403) {
-        throw Exception('Clé Gemini invalide ou expirée (${response.statusCode}).');
-      }
-      if (response.statusCode == 429) {
-        throw Exception(
-            'Quota Gemini atteint. Réessayez dans quelques instants '
-            '(voir quota sur aistudio.google.com).');
-      }
+      // For error responses, try to extract the human-readable message
+      // from the Google API error JSON before throwing.
       if (response.statusCode != 200) {
-        throw Exception(
-            'Erreur Gemini (${response.statusCode}): ${response.body}');
+        String detail = '';
+        try {
+          final errBody = jsonDecode(response.body) as Map<String, dynamic>;
+          // Google error format: { "error": { "code": 429, "message": "...", "status": "..." } }
+          final errObj = errBody['error'] as Map<String, dynamic>?;
+          detail = errObj?['message'] as String? ?? '';
+        } catch (_) {
+          // Body wasn't JSON — fall back to raw (truncated)
+          detail = response.body.length > 300
+              ? '${response.body.substring(0, 300)}...'
+              : response.body;
+        }
+
+        switch (response.statusCode) {
+          case 400:
+            throw GeminiException(
+              code: 400,
+              kind: GeminiErrorKind.badRequest,
+              message: detail.isNotEmpty
+                  ? 'Requête invalide : $detail'
+                  : 'Le fichier n\'a pas pu être traité (requête invalide). '
+                      'Vérifiez que le PDF n\'est pas protégé par un mot de passe.',
+            );
+          case 401:
+          case 403:
+            throw GeminiException(
+              code: response.statusCode,
+              kind: GeminiErrorKind.authError,
+              message: 'Clé Gemini invalide ou expirée (${response.statusCode}). '
+                  'Mettez à jour votre clé dans Paramètres → Clé API Gemini.',
+            );
+          case 429:
+            throw GeminiException(
+              code: 429,
+              kind: GeminiErrorKind.rateLimited,
+              message: 'Quota Gemini atteint (429). '
+                  'Patientez quelques secondes puis réessayez. '
+                  'Consultez votre quota sur aistudio.google.com.',
+            );
+          case 413:
+            throw GeminiException(
+              code: 413,
+              kind: GeminiErrorKind.fileTooLarge,
+              message: 'Fichier trop volumineux pour l\'API Gemini (413). '
+                  'Réduisez la taille du fichier (max ~20 MB).',
+            );
+          case 500:
+          case 503:
+            throw GeminiException(
+              code: response.statusCode,
+              kind: GeminiErrorKind.serverError,
+              message: 'Erreur serveur Google (${response.statusCode}). '
+                  'Réessayez dans quelques instants.',
+            );
+          default:
+            throw GeminiException(
+              code: response.statusCode,
+              kind: GeminiErrorKind.unknown,
+              message: detail.isNotEmpty
+                  ? 'Erreur Gemini (${response.statusCode}) : $detail'
+                  : 'Erreur Gemini inattendue (${response.statusCode}).',
+            );
+        }
       }
 
       return jsonDecode(response.body) as Map<String, dynamic>;
+    } on GeminiException {
+      rethrow;
     } on http.ClientException catch (e) {
-      throw Exception('Erreur réseau: $e');
-    } catch (e) {
-      if (e is Exception) rethrow;
-      throw Exception('Erreur inattendue Gemini: $e');
+      throw GeminiException(
+        code: 0,
+        kind: GeminiErrorKind.networkError,
+        message: 'Erreur réseau : impossible de joindre l\'API Gemini. '
+            'Vérifiez votre connexion WiFi/données mobiles. ($e)',
+      );
+    } on Exception catch (e) {
+      final msg = e.toString();
+      if (msg.contains('TimeoutException') || msg.contains('timeout')) {
+        throw GeminiException(
+          code: 0,
+          kind: GeminiErrorKind.timeout,
+          message: 'Délai d\'attente dépassé (120 s). '
+              'Le fichier est peut-être trop volumineux ou votre connexion est lente.',
+        );
+      }
+      rethrow;
     }
   }
+}
+
+// ── Typed error ──────────────────────────────────────────────────────────────
+
+enum GeminiErrorKind {
+  /// Missing or empty API key
+  missingKey,
+  /// 401 / 403 — key invalid or revoked
+  authError,
+  /// 429 — daily / per-minute quota exceeded
+  rateLimited,
+  /// 413 — payload too large
+  fileTooLarge,
+  /// 400 — bad request (e.g. protected PDF, unsupported format)
+  badRequest,
+  /// 500 / 503 — Google server error
+  serverError,
+  /// Network-level failure (no internet, DNS, etc.)
+  networkError,
+  /// HTTP timeout (file too large or connection too slow)
+  timeout,
+  /// Anything else
+  unknown,
+}
+
+/// Structured exception thrown by [GeminiService].
+/// [kind] lets [ImportNotifier._describeError] produce a precise message
+/// without relying on fragile string matching.
+class GeminiException implements Exception {
+  final int code;
+  final GeminiErrorKind kind;
+  final String message;
+
+  const GeminiException({
+    required this.code,
+    required this.kind,
+    required this.message,
+  });
+
+  @override
+  String toString() => message;
 }

@@ -127,7 +127,14 @@ class ImportNotifier extends StateNotifier<ImportState> {
 
       try {
         final bytes = file.platformFile.bytes;
-        if (bytes == null) throw Exception('Impossible de lire les octets du fichier.');
+        if (bytes == null || bytes.isEmpty) {
+          throw GeminiException(
+            code: 0,
+            kind: GeminiErrorKind.badRequest,
+            message: '❌ Impossible de lire "${file.name}" (${_formatSize(file.sizeBytes)}). '
+                'Le fichier est peut-être vide ou corrompu. Essayez de le resélectionner.',
+          );
+        }
 
         final extension = file.name.split('.').last.toLowerCase();
         String fullMarkdown = '';
@@ -371,10 +378,16 @@ class ImportNotifier extends StateNotifier<ImportState> {
     try {
       final archive = ZipDecoder().decodeBytes(bytes);
       final docFile = archive.findFile('word/document.xml');
-      if (docFile == null) return '';
+      if (docFile == null) {
+        if (kDebugMode) debugPrint('[IMPORT] DOCX: word/document.xml not found in archive');
+        return '';
+      }
       final xml = XmlDocument.parse(utf8.decode(docFile.content as List<int>));
-      return xml.findAllElements('w:t').map((e) => e.innerText).join(' ');
-    } catch (_) {
+      final text = xml.findAllElements('w:t').map((e) => e.innerText).join(' ');
+      if (kDebugMode) debugPrint('[IMPORT] DOCX: extracted ${text.length} chars');
+      return text;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[IMPORT] DOCX extraction failed: $e');
       return '';
     }
   }
@@ -447,25 +460,115 @@ class ImportNotifier extends StateNotifier<ImportState> {
     }
   }
 
+  /// Formats a byte count as a human-readable size (e.g. "2.4 MB").
+  String _formatSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+  }
+
+  /// Converts any exception into a specific, user-readable message.
+  /// Handles [GeminiException] with typed error kinds first,
+  /// then falls back to string-based matching for other exceptions.
   String _describeError(Object e) {
+    // ── Typed Gemini errors (most precise) ──────────────────────────────
+    if (e is GeminiException) {
+      return e.message; // Already fully human-readable from GeminiService
+    }
+
     final raw = e.toString();
-    if (raw.contains('401') || raw.contains('403') || raw.contains('invalide') ||
-        raw.contains('expirée')) {
-      return 'Clé Gemini invalide ou expirée. Vérifiez GEMINI_API_KEY dans Paramètres ou .env.local.';
+
+    // ── File-level errors ────────────────────────────────────────────────
+    if (raw.contains('Impossible de lire') ||
+        raw.contains('octets') ||
+        raw.contains('bytes == null') ||
+        raw.contains('null check')) {
+      return '❌ Lecture impossible : le fichier ne peut pas être lu. '
+          'Essayez de le resélectionner ou vérifiez qu\'il n\'est pas corrompu.';
     }
-    if (raw.contains('429') || raw.contains('quota') || raw.contains('Quota')) {
-      return 'Quota Gemini atteint. Patientez puis réessayez (voir aistudio.google.com).';
+
+    // ── Clé manquante ────────────────────────────────────────────────────
+    if (raw.contains('GEMINI_API_KEY') ||
+        raw.contains('manquante') ||
+        raw.contains('Paramètres')) {
+      return '🔑 Clé Gemini manquante. '
+          'Ajoutez GEMINI_API_KEY dans .env.local ou via Paramètres → Clé API Gemini.';
     }
-    if (raw.contains('timeout') || raw.contains('TimeoutException')) {
-      return 'Délai dépassé. Vérifiez votre connexion réseau.';
+
+    // ── Auth / key invalid ───────────────────────────────────────────────
+    if (raw.contains('401') || raw.contains('403') ||
+        raw.contains('invalide') || raw.contains('expirée')) {
+      return '🔑 Clé Gemini invalide ou expirée. '
+          'Mettez à jour votre clé dans Paramètres → Clé API Gemini.';
     }
-    if (raw.contains('SocketException') || raw.contains('connection')) {
-      return 'Pas de connexion réseau. Vérifiez votre WiFi/données mobiles.';
+
+    // ── Quota / rate limit ───────────────────────────────────────────────
+    if (raw.contains('429') || raw.contains('quota') ||
+        raw.contains('Quota') || raw.contains('rate') ||
+        raw.contains('RESOURCE_EXHAUSTED')) {
+      return '⏳ Quota Gemini atteint (429). '
+          'Patientez quelques secondes puis réessayez. '
+          'Vérifiez votre quota sur aistudio.google.com.';
     }
-    if (raw.contains('octets') || raw.contains('bytes') || raw.contains('null')) {
-      return 'Impossible de lire le fichier. Essayez de le resélectionner.';
+
+    // ── File too large ───────────────────────────────────────────────────
+    if (raw.contains('413') || raw.contains('trop volumineux') ||
+        raw.contains('too large') || raw.contains('REQUEST_TOO_LARGE')) {
+      return '📦 Fichier trop volumineux pour l\'API Gemini. '
+          'Compressez le PDF ou découpez-le en parties (max ~20 MB).';
     }
-    return raw;
+
+    // ── Bad request (protected PDF, unsupported format) ──────────────────
+    if (raw.contains('400') || raw.contains('INVALID_ARGUMENT') ||
+        raw.contains('invalide') && raw.contains('requête')) {
+      return '⚠️ Le fichier n\'a pas pu être traité. '
+          'Vérifiez qu\'il n\'est pas protégé par un mot de passe '
+          'et que le format est bien PDF, JPEG, PNG ou WEBP.';
+    }
+
+    // ── Google server error ──────────────────────────────────────────────
+    if (raw.contains('500') || raw.contains('503') ||
+        raw.contains('serveur') || raw.contains('INTERNAL') ||
+        raw.contains('UNAVAILABLE')) {
+      return '🌐 Erreur serveur Google. Réessayez dans quelques instants.';
+    }
+
+    // ── Timeout ──────────────────────────────────────────────────────────
+    if (raw.contains('TimeoutException') || raw.contains('timeout') ||
+        raw.contains('Délai')) {
+      return '⏱️ Délai d\'attente dépassé. '
+          'Le fichier est peut-être trop volumineux ou votre connexion est lente. '
+          'Réessayez avec une connexion plus rapide.';
+    }
+
+    // ── Network ──────────────────────────────────────────────────────────
+    if (raw.contains('SocketException') || raw.contains('ClientException') ||
+        raw.contains('réseau') || raw.contains('connection') ||
+        raw.contains('NetworkException')) {
+      return '📡 Pas de connexion réseau. '
+          'Vérifiez votre WiFi ou données mobiles puis réessayez.';
+    }
+
+    // ── Document blocked by safety filters ───────────────────────────────
+    if (raw.contains('blockReason') || raw.contains('rejeté') ||
+        raw.contains('SAFETY') || raw.contains('PROHIBITED')) {
+      return '🚫 Document rejeté par les filtres Gemini. '
+          'Le contenu du fichier a déclenché un filtre de sécurité.';
+    }
+
+    // ── DOCX/XML parse failure ───────────────────────────────────────────
+    if (raw.contains('XmlParserException') || raw.contains('word/document') ||
+        raw.contains('ZipDecoder')) {
+      return '📄 Impossible de lire le fichier DOCX. '
+          'Le fichier est peut-être corrompu ou n\'est pas un vrai DOCX.';
+    }
+
+    // ── Fallback — show the raw message but clean it up ──────────────────
+    final clean = raw
+        .replaceFirst('Exception: ', '')
+        .replaceFirst('FormatException: ', '')
+        .trim();
+    return clean.isNotEmpty ? clean : 'Erreur inconnue. Réessayez.';
   }
 
   void _updateFile(int index,

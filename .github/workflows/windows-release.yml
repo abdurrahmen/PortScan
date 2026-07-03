@@ -3,30 +3,50 @@ name: Build Windows Release
 on:
   push:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-latest
 
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-    - name: Set up Flutter
-      uses: subosito/flutter-action@v2
-      with:
-        channel: 'stable'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
 
-    - name: Enable Windows support
-      run: flutter config --enable-windows-desktop
+      - name: Enable Windows desktop support
+        run: flutter config --enable-windows-desktop
 
-    - name: Install dependencies
-      run: flutter pub get
+      # .env.local is gitignored — create it from GitHub Secrets.
+      # Add these secrets in: Settings → Secrets and variables → Actions
+      #   SUPABASE_URL          e.g. https://xxxx.supabase.co
+      #   SUPABASE_ANON_KEY     the anon/public key
+      #   GEMINI_API_KEY        your Google AI Studio key
+      - name: Create .env.local from secrets
+        shell: bash
+        run: |
+          cat > .env.local << 'ENVEOF'
+          SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+          GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
+          ENVEOF
 
-    - name: Build Windows
-      run: flutter build windows --release
+      - name: Install dependencies
+        run: flutter pub get
 
-    - name: Upload Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: windows-release
-        path: build/windows/runner/Release/
+      - name: Analyze (fail on errors only)
+        run: flutter analyze --no-pub --fatal-infos=false --fatal-warnings=false
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PortScan-Windows-${{ github.sha }}
+          path: build/windows/x64/runner/Release/
+          if-no-files-found: error

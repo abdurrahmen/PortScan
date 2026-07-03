@@ -42,6 +42,15 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     return shouldLeave ?? false;
   }
 
+  void _goBackSafely(BuildContext context, ImportNotifier notifier) {
+    notifier.resetState();
+    // ReviewScreen is embedded inside ImportScreen's state machine — it is not
+    // a separate route. Calling Navigator.pop() here would pop the entire
+    // ImportScreen page, which crashes when it's used inside the shell.
+    // Instead, resetting ImportState switches ImportScreen back to the idle
+    // view automatically. No Navigator call needed.
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(importProvider);
@@ -82,7 +91,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         if (didPop) return;
         final shouldPop = await _handleBackNavigation(context, notifier);
         if (shouldPop && context.mounted) {
-          Navigator.of(context).pop();
+          _goBackSafely(context, notifier);
         }
       },
       child: Scaffold(
@@ -90,6 +99,16 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         appBar: PSAppBar(
           title: 'Vérification des données',
           showBack: true,
+          // Override back button to go through the confirmation dialog
+          // instead of calling Navigator.pop() directly (which crashes
+          // because ReviewScreen is embedded inside ImportScreen's state
+          // machine — it is NOT a separate route).
+          onBack: () async {
+            final shouldLeave = await _handleBackNavigation(context, notifier);
+            if (shouldLeave && context.mounted) {
+              _goBackSafely(context, notifier);
+            }
+          },
         ),
         body: Column(
           children: [

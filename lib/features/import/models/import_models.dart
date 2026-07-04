@@ -13,6 +13,8 @@ class ImportFile {
   final String? errorMessage;
   final int vehiclesFound;
   final double progress;
+  /// Required: the transitaire name for all vehicles in this file.
+  final String transiteur;
 
   ImportFile({
     required this.name,
@@ -23,6 +25,7 @@ class ImportFile {
     this.errorMessage,
     this.vehiclesFound = 0,
     this.progress = 0.0,
+    this.transiteur = '',
   });
 
   ImportFile copyWith({
@@ -30,6 +33,7 @@ class ImportFile {
     String? errorMessage,
     int? vehiclesFound,
     double? progress,
+    String? transiteur,
   }) {
     return ImportFile(
       name: name,
@@ -40,6 +44,7 @@ class ImportFile {
       errorMessage: errorMessage ?? this.errorMessage,
       vehiclesFound: vehiclesFound ?? this.vehiclesFound,
       progress: progress ?? this.progress,
+      transiteur: transiteur ?? this.transiteur,
     );
   }
 }

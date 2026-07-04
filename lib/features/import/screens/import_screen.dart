@@ -123,15 +123,39 @@ class ImportScreen extends ConsumerWidget {
                ),
            ],
         ),
+        const SizedBox(height: AppSpacing.sm),
+        // Reminder banner about transiteur requirement
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.base),
+          decoration: BoxDecoration(
+            color: AppColors.primarySubtle,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+          ),
+          child: Row(
+            children: [
+              Icon(LucideIcons.info, size: 16, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Saisissez le nom du transitaire pour chaque fichier avant de lancer l\'analyse.',
+                  style: AppTypography.body12.copyWith(color: AppColors.primary),
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: AppSpacing.md),
         ...List.generate(state.fileQueue.length, (i) {
           final file = state.fileQueue[i];
           return _FileQueueItem(
             file: file,
+            index: i,
+            notifier: notifier,
             onRemove: state.phase == ImportPhase.idle ? () => notifier.removeFile(i) : null,
           ).animate(delay: Duration(milliseconds: 30 * i)).fadeIn().slideX(begin: 0.05);
         }),
-        const SizedBox(height: 80), // Space for bottom bar
+        const SizedBox(height: 80),
       ],
     );
   }
@@ -234,6 +258,8 @@ class ImportScreen extends ConsumerWidget {
   Widget? _buildBottomAction(BuildContext context, ImportState state, ImportNotifier notifier) {
     if (state.fileQueue.isEmpty || state.phase == ImportPhase.processing) return null;
 
+    final allReady = notifier.allFilesHaveTransiteur;
+
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: const BoxDecoration(
@@ -241,109 +267,247 @@ class ImportScreen extends ConsumerWidget {
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: SafeArea(
-        child: ElevatedButton(
-          onPressed: notifier.processQueue,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            minimumSize: const Size(double.infinity, 56),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-          child: const Text('Lancer l\'analyse', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!allReady)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.alertTriangle, size: 14, color: AppColors.warning),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Renseignez le transitaire de chaque fichier pour continuer.',
+                      style: AppTypography.body12.copyWith(color: AppColors.warning),
+                    ),
+                  ],
+                ),
+              ),
+            ElevatedButton(
+              onPressed: allReady ? notifier.processQueue : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                disabledBackgroundColor: AppColors.border,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(double.infinity, 56),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text('Lancer l\'analyse', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _FileQueueItem extends StatelessWidget {
+class _FileQueueItem extends StatefulWidget {
   final ImportFile file;
+  final int index;
+  final ImportNotifier notifier;
   final VoidCallback? onRemove;
 
-  const _FileQueueItem({required this.file, this.onRemove});
+  const _FileQueueItem({
+    required this.file,
+    required this.index,
+    required this.notifier,
+    this.onRemove,
+  });
+
+  @override
+  State<_FileQueueItem> createState() => _FileQueueItemState();
+}
+
+class _FileQueueItemState extends State<_FileQueueItem> {
+  late final TextEditingController _transiteurCtrl =
+      TextEditingController(text: widget.file.transiteur);
+
+  @override
+  void dispose() {
+    _transiteurCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final file = widget.file;
     final bool isPdf = file.name.toLowerCase().endsWith('.pdf');
-    final Color statusColor = _getStatusColor();
+    final Color statusColor = _getStatusColor(file.status);
+    final bool isEditable = widget.onRemove != null; // idle phase only
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: isEditable && file.transiteur.trim().isEmpty
+              ? AppColors.warning
+              : AppColors.border,
+        ),
       ),
-      child: IntrinsicHeight(
-        child: Row(
-          children: [
-            Container(
-              width: 6,
-              decoration: BoxDecoration(
-                color: statusColor,
-                borderRadius: const BorderRadius.only(topLeft: Radius.circular(12), bottomLeft: Radius.circular(12)),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Icon(
-                isPdf ? LucideIcons.fileText : LucideIcons.image,
-                color: AppColors.textSecondary,
-                size: 28,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    file.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.label.copyWith(color: AppColors.textPrimary),
+      child: Column(
+        children: [
+          // ── File header row ──────────────────────────────────────────
+          IntrinsicHeight(
+            child: Row(
+              children: [
+                Container(
+                  width: 6,
+                  decoration: BoxDecoration(
+                    color: statusColor,
+                    borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(12),
+                        bottomLeft: Radius.circular(12)),
                   ),
-                  const SizedBox(height: 4),
-                  Row(
+                ),
+                const SizedBox(width: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Icon(
+                    isPdf ? LucideIcons.fileText : LucideIcons.image,
+                    color: AppColors.textSecondary,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        '${(file.sizeBytes / 1024 / 1024).toStringAsFixed(2)} MB',
-                        style: AppTypography.body12.copyWith(color: AppColors.textMuted),
+                        file.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.label
+                            .copyWith(color: AppColors.textPrimary),
                       ),
-                      const SizedBox(width: 8),
-                      Container(width: 3, height: 3, decoration: const BoxDecoration(color: AppColors.textMuted, shape: BoxShape.circle)),
-                      const SizedBox(width: 8),
-                      Text(
-                        _getStatusLabel(),
-                        style: AppTypography.labelSmall.copyWith(color: statusColor, fontSize: 11),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Text(
+                            '${(file.sizeBytes / 1024 / 1024).toStringAsFixed(2)} MB',
+                            style: AppTypography.body12
+                                .copyWith(color: AppColors.textMuted),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                              width: 3,
+                              height: 3,
+                              decoration: const BoxDecoration(
+                                  color: AppColors.textMuted,
+                                  shape: BoxShape.circle)),
+                          const SizedBox(width: 8),
+                          Text(
+                            _getStatusLabel(file),
+                            style: AppTypography.labelSmall.copyWith(
+                                color: statusColor, fontSize: 11),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
+                ),
+                if (widget.onRemove != null)
+                  IconButton(
+                      onPressed: widget.onRemove,
+                      icon: const Icon(LucideIcons.x,
+                          size: 18, color: AppColors.textMuted))
+                else if (file.status == FileStatus.processing)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 16),
+                    child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2)),
+                  )
+                else if (file.status == FileStatus.done)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 16),
+                    child: Icon(LucideIcons.checkCircle2,
+                        color: AppColors.success, size: 20),
+                  ),
+              ],
             ),
-            if (onRemove != null)
-              IconButton(onPressed: onRemove, icon: const Icon(LucideIcons.x, size: 18, color: AppColors.textMuted))
-            else if (file.status == FileStatus.processing)
-               const Padding(
-                 padding: EdgeInsets.only(right: 16),
-                 child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-               )
-            else if (file.status == FileStatus.done)
-               const Padding(
-                 padding: EdgeInsets.only(right: 16),
-                 child: Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 20),
-               ),
-          ],
-        ),
+          ),
+
+          // ── Transiteur field ─────────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Row(
+              children: [
+                Icon(LucideIcons.building2,
+                    size: 14,
+                    color: isEditable && file.transiteur.trim().isEmpty
+                        ? AppColors.warning
+                        : AppColors.textMuted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: isEditable
+                      ? TextField(
+                          controller: _transiteurCtrl,
+                          style: AppTypography.body13
+                              .copyWith(color: AppColors.textPrimary),
+                          decoration: InputDecoration(
+                            hintText: 'Transitaire * (obligatoire)',
+                            hintStyle: AppTypography.body13.copyWith(
+                              color: file.transiteur.trim().isEmpty
+                                  ? AppColors.warning
+                                  : AppColors.textMuted,
+                            ),
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 8),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: file.transiteur.trim().isEmpty
+                                    ? AppColors.warning
+                                    : AppColors.border,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: file.transiteur.trim().isEmpty
+                                    ? AppColors.warning
+                                    : AppColors.border,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                  color: AppColors.primary, width: 1.5),
+                            ),
+                          ),
+                          onChanged: (val) {
+                            widget.notifier
+                                .setFileTransiteur(widget.index, val.trim());
+                          },
+                        )
+                      : Text(
+                          file.transiteur.isNotEmpty
+                              ? file.transiteur
+                              : '—',
+                          style: AppTypography.body13.copyWith(
+                            color: file.transiteur.isNotEmpty
+                                ? AppColors.textPrimary
+                                : AppColors.textMuted,
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Color _getStatusColor() {
-    switch (file.status) {
+  Color _getStatusColor(FileStatus status) {
+    switch (status) {
       case FileStatus.pending: return AppColors.textMuted;
       case FileStatus.processing: return AppColors.primary;
       case FileStatus.done: return AppColors.success;
@@ -352,12 +516,12 @@ class _FileQueueItem extends StatelessWidget {
     }
   }
 
-  String _getStatusLabel() {
+  String _getStatusLabel(ImportFile file) {
     switch (file.status) {
       case FileStatus.pending: return 'En attente';
       case FileStatus.processing: return 'Traitement...';
       case FileStatus.done: return '${file.vehiclesFound} véhicules trouvés';
-      case FileStatus.error: return 'Erreur';
+      case FileStatus.error: return file.errorMessage ?? 'Erreur';
       case FileStatus.empty: return 'Aucun résultat';
     }
   }

@@ -97,6 +97,18 @@ class ImportNotifier extends StateNotifier<ImportState> {
     state = state.copyWith(fileQueue: newList);
   }
 
+  /// Updates the transiteur name for a specific file in the queue.
+  void setFileTransiteur(int index, String transiteur) {
+    final newList = [...state.fileQueue];
+    newList[index] = newList[index].copyWith(transiteur: transiteur);
+    state = state.copyWith(fileQueue: newList);
+  }
+
+  /// Returns true if every file in the queue has a non-empty transiteur.
+  bool get allFilesHaveTransiteur =>
+      state.fileQueue.isNotEmpty &&
+      state.fileQueue.every((f) => f.transiteur.trim().isNotEmpty);
+
   // ──────────────────────────────────────────────────────────────────────
   // Main Processing Loop
   // ──────────────────────────────────────────────────────────────────────
@@ -202,6 +214,18 @@ class ImportNotifier extends StateNotifier<ImportState> {
           aiResults = list
               .map((v) => ExtractedVehicle.fromJson(v as Map<String, dynamic>, file.name))
               .toList();
+
+          // Stamp the per-file transiteur onto every vehicle extracted from
+          // this file. Overrides any transiteur Gemini may have extracted,
+          // since the user entered it explicitly.
+          if (file.transiteur.isNotEmpty) {
+            for (final v in aiResults) {
+              v.transiteur = file.transiteur;
+            }
+            for (final v in localResults) {
+              v.transiteur = file.transiteur;
+            }
+          }
         } catch (e, stackTrace) {
           final errorMsg = _describeError(e);
           if (kDebugMode) {

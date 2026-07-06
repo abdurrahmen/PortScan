@@ -156,6 +156,9 @@ Retourne un objet JSON respectant strictement le schema fourni.
 
   /// VIN-only scan for a single image (used in new_inspection_page.dart
   /// when the employee scans a VIN plate with the camera).
+  ///
+  /// The prompt is optimized for physical chassis plates:
+  /// embossed, stamped, or painted characters on metal surfaces.
   Future<String> extractVinFromImage({
     required Uint8List imageBytes,
     required String mimeType,
@@ -175,18 +178,21 @@ Retourne un objet JSON respectant strictement le schema fourni.
             },
             {
               'text':
-                  'Trouve le numero de chassis (VIN) dans cette image. '
-                  'Un VIN est compose exactement de 17 caracteres alphanumeriques. '
-                  'Les lettres I, O, Q ne font jamais partie d un VIN. '
-                  'Reponds UNIQUEMENT avec les 17 caracteres du VIN, rien d autre. '
-                  'Si aucun VIN n est visible, reponds : NOT_FOUND',
+                  'Tu regardes une plaque de numero de chassis (VIN) sur un vehicule physique. '
+                  'Les caracteres peuvent etre emboites, estampes, peints ou graves dans le metal. '
+                  'Un VIN valide contient EXACTEMENT 17 caracteres alphanumeriques. '
+                  'REGLES CRITIQUES : '
+                  '1. Les lettres I, O, Q N\'EXISTENT JAMAIS dans un VIN — si tu vois un caractere ambigu, resous-le : O->0, I->1, Q->0. '
+                  '2. Le VIN peut etre preceded de "N/Serie", "VIN", "Chassis", "N/Moteur" ou similaire — ignore ce prefixe. '
+                  '3. Reponds UNIQUEMENT avec les 17 caracteres du VIN sans espace, sans prefixe, sans explication. '
+                  '4. Si aucun VIN de 17 caracteres n\'est visible, reponds exactement : NOT_FOUND',
             },
           ]
         }
       ],
       'generationConfig': {
         'temperature': 0.0,
-        'maxOutputTokens': 32,
+        'maxOutputTokens': 64,
       },
     };
 

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +17,7 @@ import '../../data/repositories/inspection_repository.dart';
 import '../../data/repositories/reserve_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/vessel_repository.dart';
+import '../../data/repositories/repository_helpers.dart';
 
 /// New inspection page:
 /// • VIN field with scan-to-OCR button (camera → Mistral → fills VIN)
@@ -61,7 +61,19 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
     super.dispose();
   }
 
-  // ── VIN Scan (camera → OCR → extract) ────────────────────
+  // ── VIN Scan (camera → Gemini → extract) ────────────────────
+
+  /// Returns the correct MIME type from a file path extension.
+  String _mimeFromExtension(String path) {
+    final ext = path.toLowerCase().split('.').last;
+    switch (ext) {
+      case 'png':  return 'image/png';
+      case 'webp': return 'image/webp';
+      case 'heic':
+      case 'heif': return 'image/heic';
+      default:     return 'image/jpeg';
+    }
+  }
 
   Future<void> _scanVin() async {
     try {
@@ -76,14 +88,15 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
       setState(() => _isScanningVin = true);
 
       final bytes = await file.readAsBytes();
+      final mime = _mimeFromExtension(file.path);
 
-      // Single Gemini call for VIN extraction — no separate OCR step.
+      // Single Gemini call for VIN extraction — improved prompt for physical plates.
       final vinText = await _gemini.extractVinFromImage(
         imageBytes: bytes,
-        mimeType: 'image/jpeg',
+        mimeType: mime,
       );
 
-      // Extract 17-char VIN from the response
+      // Extract 17-char VIN from the response using per-token scanning
       final vin = _extractVinFromText(vinText);
 
       if (vin != null) {
@@ -92,41 +105,72 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
           PSToast.show(context, message: 'VIN détecté : $vin');
         }
       } else {
+        // Show partial Gemini response so the employee can read it manually
+        final preview = vinText.trim();
+        final previewShort = preview.length > 50 ? '${preview.substring(0, 50)}…' : preview;
         if (mounted) {
-          PSToast.show(context,
-              message:
-                  'Aucun VIN valide détecté. Saisissez-le manuellement.',
-              type: PSToastType.info);
+          PSToast.show(
+            context,
+            message: preview.isEmpty || preview == 'NOT_FOUND'
+                ? 'Aucun VIN détecté — saisissez-le manuellement.'
+                : 'Aucun VIN détecté — Gemini : $previewShort',
+            type: PSToastType.info,
+          );
         }
       }
     } catch (e) {
       if (mounted) {
         PSToast.show(context,
-            message: 'Erreur OCR : $e', type: PSToastType.error);
+            message: 'Erreur scan VIN : $e', type: PSToastType.error);
       }
     } finally {
       if (mounted) setState(() => _isScanningVin = false);
     }
   }
 
-  /// Extracts the first valid 17-char VIN from OCR text.
+  /// Extracts the first valid 17-char VIN from any text by scanning each
+  /// whitespace-separated token independently (handles "VIN: XXXXX" prefixes,
+  /// newlines, etc.).
   String? _extractVinFromText(String text) {
-    // Strict VIN: 17 chars, no I/O/Q
-    final strict =
-        RegExp(r'\b([A-HJ-NPR-Z0-9]{17})\b');
-    final m = strict.firstMatch(text.toUpperCase());
-    if (m != null) return m.group(1);
+    if (text.trim().isEmpty || text.trim() == 'NOT_FOUND') return null;
 
-    // Relaxed: allow I/O/Q and fix them
-    final relaxed = RegExp(r'\b([A-Z0-9]{17})\b');
-    final m2 = relaxed.firstMatch(text.toUpperCase());
+    final upper = text.toUpperCase();
+    final tokens = upper.split(RegExp(r'\s+'));
+
+    // Pass 1: strict VIN — no I, O, Q
+    final strict = RegExp(r'^[A-HJ-NPR-Z0-9]{17}$');
+    for (final token in tokens) {
+      // Strip common non-alphanumeric chars that might wrap the VIN
+      final clean = token.replaceAll(RegExp(r'[^A-Z0-9]'), '');
+      if (strict.hasMatch(clean)) return clean;
+    }
+
+    // Pass 2: relaxed — allow I/O/Q then substitute
+    final relaxed = RegExp(r'^[A-Z0-9]{17}$');
+    for (final token in tokens) {
+      final clean = token.replaceAll(RegExp(r'[^A-Z0-9]'), '');
+      if (relaxed.hasMatch(clean)) {
+        return clean
+            .replaceAll('O', '0')
+            .replaceAll('I', '1')
+            .replaceAll('Q', '0');
+      }
+    }
+
+    // Pass 3: find any 17-char run in the full string (no word boundaries)
+    final strictRun = RegExp(r'[A-HJ-NPR-Z0-9]{17}');
+    final m = strictRun.firstMatch(upper);
+    if (m != null) return m.group(0);
+
+    final relaxedRun = RegExp(r'[A-Z0-9]{17}');
+    final m2 = relaxedRun.firstMatch(upper);
     if (m2 != null) {
-      return m2
-          .group(1)!
+      return m2.group(0)!
           .replaceAll('O', '0')
           .replaceAll('I', '1')
           .replaceAll('Q', '0');
     }
+
     return null;
   }
 
@@ -286,7 +330,33 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
               _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
         );
         if (!mounted) return;
-        PSToast.show(context, message: 'Véhicule ajouté à la réserve ✓');
+
+        // Auto-match: check if this VIN already exists in vehicles table.
+        // The DB trigger trg_vehicle_insert_match_reserve handles inserts,
+        // but when adding to reserve we also run the RPC manually.
+        bool matched = false;
+        try {
+          final result = await supabaseClient.rpc(
+            'match_reserve_on_import',
+            params: {
+              'p_company_id': session.companyId,
+              'p_vins': [vin],
+            },
+          );
+          final rows = result as List<dynamic>? ?? [];
+          matched = rows.any((r) => r['matched'] == true);
+        } catch (_) {
+          // Non-fatal — the reserve row was saved; match will happen on next import
+        }
+
+        if (!mounted) return;
+        PSToast.show(
+          context,
+          message: matched
+              ? 'Correspondance trouvée ! Véhicule ajouté à la réserve ✓'
+              : 'Véhicule ajouté à la réserve ✓',
+          type: matched ? PSToastType.success : PSToastType.success,
+        );
       } else {
         final inspRepo = ref.read(inspectionRepositoryProvider);
         if (inspRepo == null) throw Exception('Session expirée');
@@ -373,7 +443,7 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
                               .copyWith(color: AppColors.textSecondary)),
                       const SizedBox(width: 8),
                       if (_isScanningVin)
-                        Text('Analyse OCR en cours...',
+                        Text('Analyse Gemini en cours...',
                             style: AppTypography.caption
                                 .copyWith(color: AppColors.primary)),
                     ],

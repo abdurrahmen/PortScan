@@ -163,7 +163,11 @@ class _EmployeeReserveCard extends StatelessWidget {
             children: [
               PsVinChip(
                 vin: item.vin,
-                onInfoTap: () => VehicleDetailSheet.show(context, vehicle: _getOrCreateVehicle()),
+                onInfoTap: () => VehicleDetailSheet.show(
+                  context,
+                  vehicle: _getOrCreateVehicle(),
+                  reservePhotoUrls: item.photoUrls,
+                ),
               ),
               const Spacer(),
               _buildStateBadge(item.status),

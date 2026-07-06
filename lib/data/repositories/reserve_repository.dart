@@ -118,6 +118,10 @@ class SupabaseReserveRepository implements ReserveRepository {
 
     final categoriesMap = row['vehicle_categories'] as Map<String, dynamic>?;
 
+    // Parse photos JSONB → list of data-URI strings
+    final photosMap = row['photos'] as Map<String, dynamic>? ?? {};
+    final photoUrls = photosMap.values.map((v) => v.toString()).toList();
+
     return ReserveItem(
       id: row['id'] as String,
       vin: row['vin'] as String? ?? '',
@@ -131,6 +135,8 @@ class SupabaseReserveRepository implements ReserveRepository {
       notes: row['notes'] as String?,
       categoryName: categoriesMap?['name'] as String?,
       categoryColorIndex: categoriesMap?['color_index'] as int?,
+      photoUrls: photoUrls,
+      km: row['km'] as int?,
     );
   }
 

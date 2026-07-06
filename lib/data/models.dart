@@ -18,6 +18,8 @@ class ReserveItem {
   final String? notes;
   final String? categoryName;
   final int? categoryColorIndex;
+  final List<String> photoUrls;
+  final int? km;
 
   ReserveItem({
     required this.id,
@@ -32,6 +34,8 @@ class ReserveItem {
     this.notes,
     this.categoryName,
     this.categoryColorIndex,
+    this.photoUrls = const [],
+    this.km,
   });
 }
 
@@ -185,4 +189,47 @@ class ActivityItem {
     this.categoryIndex,
     required this.timeAgo,
   });
+}
+
+// ── Notification model ────────────────────────────────────────────────────────
+
+class AppNotification {
+  final String id;
+  final String companyId;
+  final String? recipientMemberId; // null = broadcast
+  final String? senderMemberId;
+  final String type; // new_vehicles | urgent_flag | reserve_matched | vehicle_done | inspection_submitted | member_joined
+  final String title;
+  final String body;
+  final Map<String, dynamic> data;
+  final bool read;
+  final DateTime createdAt;
+
+  AppNotification({
+    required this.id,
+    required this.companyId,
+    this.recipientMemberId,
+    this.senderMemberId,
+    required this.type,
+    required this.title,
+    required this.body,
+    this.data = const {},
+    required this.read,
+    required this.createdAt,
+  });
+
+  factory AppNotification.fromRow(Map<String, dynamic> row) {
+    return AppNotification(
+      id: row['id'] as String,
+      companyId: row['company_id'] as String,
+      recipientMemberId: row['recipient_member_id'] as String?,
+      senderMemberId: row['sender_member_id'] as String?,
+      type: row['type'] as String? ?? '',
+      title: row['title'] as String? ?? '',
+      body: row['body'] as String? ?? '',
+      data: (row['data'] as Map<String, dynamic>?) ?? {},
+      read: row['read'] as bool? ?? false,
+      createdAt: DateTime.tryParse(row['created_at'] as String? ?? '') ?? DateTime.now(),
+    );
+  }
 }

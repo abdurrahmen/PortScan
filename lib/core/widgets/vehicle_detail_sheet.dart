@@ -19,10 +19,21 @@ import 'vehicle_form_sheet.dart';
 
 class VehicleDetailSheet extends ConsumerWidget {
   final Vehicle vehicle;
+  /// Photos from a reserve item — passed when opening from Ma Réserve / La Réserve
+  /// so the sheet doesn't have to look them up from the `inspections` table.
+  final List<String> reservePhotoUrls;
 
-  const VehicleDetailSheet({super.key, required this.vehicle});
+  const VehicleDetailSheet({
+    super.key,
+    required this.vehicle,
+    this.reservePhotoUrls = const [],
+  });
 
-  static void show(BuildContext context, {required Vehicle vehicle}) {
+  static void show(
+    BuildContext context, {
+    required Vehicle vehicle,
+    List<String> reservePhotoUrls = const [],
+  }) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -32,7 +43,10 @@ class VehicleDetailSheet extends ConsumerWidget {
         minChildSize: 0.4,
         maxChildSize: 0.85,
         expand: false,
-        builder: (context, scrollController) => VehicleDetailSheet(vehicle: vehicle),
+        builder: (context, scrollController) => VehicleDetailSheet(
+          vehicle: vehicle,
+          reservePhotoUrls: reservePhotoUrls,
+        ),
       ),
     );
   }
@@ -71,6 +85,12 @@ class VehicleDetailSheet extends ConsumerWidget {
             notes: null,
           )
         : matchingInspections.first;
+
+    // Use reserve photos when provided (reserve items store photos in reserve_inspections,
+    // not in inspections — so inspectionsStreamProvider won't find them).
+    final displayPhotoUrls = reservePhotoUrls.isNotEmpty
+        ? reservePhotoUrls
+        : inspection.photoUrls;
 
     final isOld = vehicle.type == VehicleType.ancienne;
 
@@ -219,7 +239,7 @@ class VehicleDetailSheet extends ConsumerWidget {
                         // Photos Section
                         Text('Photos', style: AppTypography.label.copyWith(color: AppColors.textSecondary)),
                         const SizedBox(height: 8),
-                        _buildPhotosSection(context, inspection.photoUrls),
+                        _buildPhotosSection(context, displayPhotoUrls),
                         const SizedBox(height: 24),
                         // Notes Section
                         if (inspection.notes != null && inspection.notes!.isNotEmpty) ...[

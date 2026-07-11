@@ -248,6 +248,7 @@ class _VesselDetailPageState extends ConsumerState<VesselDetailPage> {
                               children: [
                                 PsVinChip(
                                   vin: v.vin,
+                                  query: _searchCtrl.text,
                                   onInfoTap: () => VehicleDetailSheet.show(context, vehicle: v),
                                 ),
                                 const SizedBox(width: AppSpacing.sm),

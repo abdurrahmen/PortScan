@@ -235,6 +235,43 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
           const SizedBox(height: AppSpacing.xl),
 
+          // ── Compte ──────────────────────────────────────────────────
+          Text('COMPTE',
+              style: AppTypography.sectionHeader
+                  .copyWith(color: AppColors.textSecondary)),
+          const SizedBox(height: AppSpacing.sm),
+          PSCard(
+            child: Column(
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(LucideIcons.userCheck, color: AppColors.primary),
+                  title: Text('Changer d\'utilisateur',
+                      style: AppTypography.body14
+                          .copyWith(color: AppColors.primary)),
+                  subtitle: Text(
+                    'Revenir à la sélection de profil',
+                    style: AppTypography.body12
+                        .copyWith(color: AppColors.textSecondary),
+                  ),
+                  trailing: const Icon(LucideIcons.chevronRight,
+                      size: 18, color: AppColors.primary),
+                  onTap: () async {
+                    await ref
+                        .read(sessionProvider.notifier)
+                        .switchProfile();
+                    if (context.mounted) {
+                      Navigator.of(context)
+                          .pushReplacementNamed('/select-profile');
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: AppSpacing.xl),
+
           // ── Apparence ───────────────────────────────────────────────
           Text('APPARENCE',
               style: AppTypography.sectionHeader

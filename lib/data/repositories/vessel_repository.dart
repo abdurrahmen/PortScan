@@ -26,6 +26,7 @@ abstract class VesselRepository {
   Future<void> addVessel(String name);
   Future<void> updateVesselStatus(String id, String status);
   Future<void> updateExpectedOldVehicles(String id, int count);
+  Future<void> deleteVessel(String id);
 }
 
 class MockVesselRepository implements VesselRepository {
@@ -69,6 +70,11 @@ class MockVesselRepository implements VesselRepository {
 
   @override
   Future<void> updateExpectedOldVehicles(String id, int count) async {}
+
+  @override
+  Future<void> deleteVessel(String id) async {
+    MockData.vessels.removeWhere((v) => v.id == id);
+  }
 }
 
 class SupabaseVesselRepository implements VesselRepository {
@@ -175,6 +181,22 @@ class SupabaseVesselRepository implements VesselRepository {
       await supabase.from('vessels').update({
         'expected_old_vehicles': count,
       }).eq('id', id).eq('company_id', companyId);
+    } on PostgrestException catch (e) {
+      throw AppException('Erreur base de données: ${e.message}');
+    } catch (e) {
+      throw AppException('Erreur de connexion. Vérifiez votre réseau.');
+    }
+  }
+
+  @override
+  Future<void> deleteVessel(String id) async {
+    try {
+      // ON DELETE CASCADE on vessels will also remove all vehicles for this vessel.
+      await supabase
+          .from('vessels')
+          .delete()
+          .eq('id', id)
+          .eq('company_id', companyId);
     } on PostgrestException catch (e) {
       throw AppException('Erreur base de données: ${e.message}');
     } catch (e) {

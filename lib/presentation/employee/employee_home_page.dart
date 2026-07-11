@@ -29,9 +29,7 @@ class EmployeeHomePage extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: PSAppBar(title: 'PortScan', actions: [
-        IconButton(icon: const Icon(LucideIcons.bell), onPressed: () {}),
-      ]),
+      appBar: const PSAppBar(title: 'PortScan'),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(

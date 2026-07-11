@@ -129,14 +129,59 @@ class _VesselsListPageState extends ConsumerState<VesselsListPage> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                HighlightedText(
-                                  text: vessel.name,
-                                  query: _searchCtrl.text,
-                                  style: AppTypography.heading18.copyWith(color: AppColors.textPrimary),
+                                Expanded(
+                                  child: HighlightedText(
+                                    text: vessel.name,
+                                    query: _searchCtrl.text,
+                                    style: AppTypography.heading18.copyWith(color: AppColors.textPrimary),
+                                  ),
                                 ),
-                                PSChip(
-                                  label: vessel.status.toUpperCase(),
-                                  variant: vessel.status == 'actif' ? PSChipVariant.success : PSChipVariant.filter,
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    PSChip(
+                                      label: vessel.status.toUpperCase(),
+                                      variant: vessel.status == 'actif' ? PSChipVariant.success : PSChipVariant.filter,
+                                    ),
+                                    PopupMenuButton<String>(
+                                      icon: const Icon(LucideIcons.moreVertical, size: 18, color: AppColors.textMuted),
+                                      onSelected: (value) => _handleVesselAction(vessel, value),
+                                      itemBuilder: (ctx) => [
+                                        if (vessel.status == 'actif')
+                                          const PopupMenuItem(
+                                            value: 'archive',
+                                            child: Row(
+                                              children: [
+                                                Icon(LucideIcons.archiveX, size: 16),
+                                                SizedBox(width: 8),
+                                                Text('Archiver'),
+                                              ],
+                                            ),
+                                          ),
+                                        if (vessel.status == 'archivé')
+                                          const PopupMenuItem(
+                                            value: 'restore',
+                                            child: Row(
+                                              children: [
+                                                Icon(LucideIcons.archiveRestore, size: 16),
+                                                SizedBox(width: 8),
+                                                Text('Restaurer'),
+                                              ],
+                                            ),
+                                          ),
+                                        const PopupMenuItem(
+                                          value: 'delete',
+                                          child: Row(
+                                            children: [
+                                              Icon(LucideIcons.trash2, size: 16, color: AppColors.error),
+                                              SizedBox(width: 8),
+                                              Text('Supprimer', style: TextStyle(color: AppColors.error)),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -183,6 +228,71 @@ class _VesselsListPageState extends ConsumerState<VesselsListPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _handleVesselAction(Vessel vessel, String action) async {
+    final repo = ref.read(vesselRepositoryProvider);
+    if (repo == null) return;
+
+    if (action == 'archive') {
+      try {
+        await repo.updateVesselStatus(vessel.id, 'archivé');
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
+          );
+        }
+      }
+      return;
+    }
+
+    if (action == 'restore') {
+      try {
+        await repo.updateVesselStatus(vessel.id, 'actif');
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
+          );
+        }
+      }
+      return;
+    }
+
+    if (action == 'delete') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Supprimer ce navire ?'),
+          content: Text(
+            '« ${vessel.name} » et tous ses véhicules (${vessel.totalRecente} récents) '
+            'seront supprimés définitivement. Cette action est irréversible.',
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Annuler')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              child: const Text('Supprimer définitivement'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+
+      try {
+        await repo.deleteVessel(vessel.id);
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
+          );
+        }
+      }
+    }
   }
 
   void _showAddVessel() {

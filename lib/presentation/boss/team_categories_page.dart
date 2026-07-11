@@ -344,25 +344,52 @@ class _TeamTabState extends ConsumerState<_TeamTab> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Switch(
-                      value: true,
-                      onChanged: (v) async {
-                        if (!v) {
-                          final repo = ref.read(memberRepositoryProvider);
-                          if (repo == null) return;
-                          try {
-                            await repo.setMemberActive(member.id, false);
-                            ref.invalidate(membersProvider);
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
-                              );
+                    // Boss cannot be deactivated — hide the switch for boss members
+                    if (member.role != UserRole.boss)
+                      Switch(
+                        value: true,
+                        onChanged: (v) async {
+                          if (!v) {
+                            // Require confirmation before deactivating an employee
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Désactiver ce membre ?'),
+                                content: Text(
+                                    '${member.name} ne pourra plus se connecter à l\'application. Vous pourrez le réactiver ultérieurement.'),
+                                actions: [
+                                  TextButton(
+                                      onPressed: () => Navigator.pop(ctx, false),
+                                      child: const Text('Annuler')),
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    style: TextButton.styleFrom(
+                                        foregroundColor: AppColors.error),
+                                    child: const Text('Désactiver'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed != true) return;
+
+                            final repo = ref.read(memberRepositoryProvider);
+                            if (repo == null) return;
+                            try {
+                              await repo.setMemberActive(member.id, false);
+                              ref.invalidate(membersProvider);
+                              ref.invalidate(membersStreamProvider);
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                      content: Text(e.toString()),
+                                      backgroundColor: AppColors.error),
+                                );
+                              }
                             }
                           }
-                        }
-                      },
-                    ),
+                        },
+                      ),
                     const SizedBox(height: AppSpacing.sm),
                     Row(
                       children: [

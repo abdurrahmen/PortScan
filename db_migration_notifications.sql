@@ -170,3 +170,184 @@ CREATE OR REPLACE FUNCTION public.mark_broadcast_notifications_read(
     AND recipient_member_id IS NULL
     AND read = false;
 $$;
+
+-- ────────────────────────────────────────────────────────────
+-- 9. NOTIFICATION TRIGGERS
+-- ────────────────────────────────────────────────────────────
+
+-- Trigger 9.1: Boss adds a new vehicle (vehicles INSERT)
+CREATE OR REPLACE FUNCTION public.trg_vehicles_insert_notification_fn()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO public.notifications (company_id, type, title, body, data)
+  VALUES (
+    NEW.company_id,
+    'new_vehicles',
+    'Nouveau véhicule disponible',
+    'Le véhicule avec VIN ' || NEW.vin || ' a été ajouté.',
+    jsonb_build_object('vin', NEW.vin, 'vessel_id', NEW.vessel_id)
+  );
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_vehicles_insert_notification ON public.vehicles;
+CREATE TRIGGER trg_vehicles_insert_notification
+  AFTER INSERT ON public.vehicles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.trg_vehicles_insert_notification_fn();
+
+
+-- Trigger 9.2: Boss flags a vehicle as alert (vehicles urgent flag update)
+CREATE OR REPLACE FUNCTION public.trg_vehicles_update_urgent_notification_fn()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.urgent = true AND (OLD.urgent IS NULL OR OLD.urgent = false) THEN
+    INSERT INTO public.notifications (company_id, type, title, body, data)
+    VALUES (
+      NEW.company_id,
+      'urgent_flag',
+      'Véhicule urgent',
+      'Le véhicule avec VIN ' || NEW.vin || ' est marqué comme urgent !',
+      jsonb_build_object('vin', NEW.vin, 'vessel_id', NEW.vessel_id)
+    );
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_vehicles_update_urgent_notification ON public.vehicles;
+CREATE TRIGGER trg_vehicles_update_urgent_notification
+  AFTER UPDATE OF urgent ON public.vehicles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.trg_vehicles_update_urgent_notification_fn();
+
+
+-- Trigger 9.3: Reserve item matched on import
+CREATE OR REPLACE FUNCTION public.trg_reserve_matched_notification_fn()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.state = 'matched' AND (OLD.state IS NULL OR OLD.state = 'captured') THEN
+    INSERT INTO public.notifications (company_id, recipient_member_id, type, title, body, data)
+    VALUES (
+      NEW.company_id,
+      NEW.member_id,
+      'reserve_matched',
+      'Véhicule réserve associé',
+      'Le véhicule avec VIN ' || NEW.vin || ' que vous avez capturé a été associé à un navire !',
+      jsonb_build_object('reserve_id', NEW.id, 'vin', NEW.vin)
+    );
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_reserve_matched_notification ON public.reserve_inspections;
+CREATE TRIGGER trg_reserve_matched_notification
+  AFTER UPDATE OF state ON public.reserve_inspections
+  FOR EACH ROW
+  EXECUTE FUNCTION public.trg_reserve_matched_notification_fn();
+
+
+-- Trigger 9.4: Employee adds a new vehicle to reserve list (reserve_inspections INSERT)
+CREATE OR REPLACE FUNCTION public.trg_reserve_insert_notification_fn()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+  v_member_name TEXT;
+BEGIN
+  SELECT name INTO v_member_name FROM public.members WHERE id = NEW.member_id;
+
+  INSERT INTO public.notifications (company_id, type, title, body, data, sender_member_id)
+  VALUES (
+    NEW.company_id,
+    'inspection_submitted',
+    'Nouveau véhicule en réserve',
+    COALESCE(v_member_name, 'Un employé') || ' a ajouté le véhicule avec VIN ' || COALESCE(NEW.vin, 'Inconnu') || ' à la réserve.',
+    jsonb_build_object('reserve_id', NEW.id, 'vin', NEW.vin),
+    NEW.member_id
+  );
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_reserve_insert_notification ON public.reserve_inspections;
+CREATE TRIGGER trg_reserve_insert_notification
+  AFTER INSERT ON public.reserve_inspections
+  FOR EACH ROW
+  EXECUTE FUNCTION public.trg_reserve_insert_notification_fn();
+
+
+-- Trigger 9.5: Vehicle state changes from pending to found or done
+CREATE OR REPLACE FUNCTION public.trg_vehicles_state_change_notification_fn()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+  v_member_name TEXT;
+BEGIN
+  IF NEW.state = 'found' AND (OLD.state IS NULL OR OLD.state = 'pending') THEN
+    IF NEW.found_by_member_id IS NOT NULL THEN
+      SELECT name INTO v_member_name FROM public.members WHERE id = NEW.found_by_member_id;
+    END IF;
+    
+    INSERT INTO public.notifications (company_id, type, title, body, data, sender_member_id)
+    VALUES (
+      NEW.company_id,
+      'inspection_submitted',
+      'Véhicule trouvé',
+      COALESCE(v_member_name, 'Un employé') || ' a trouvé le véhicule avec VIN ' || NEW.vin || '.',
+      jsonb_build_object('vin', NEW.vin, 'vessel_id', NEW.vessel_id),
+      NEW.found_by_member_id
+    );
+  ELSIF NEW.state = 'done' AND (OLD.state IS NULL OR OLD.state != 'done') THEN
+    INSERT INTO public.notifications (company_id, type, title, body, data)
+    VALUES (
+      NEW.company_id,
+      'vehicle_done',
+      'Véhicule terminé',
+      'Le véhicule avec VIN ' || NEW.vin || ' a été marqué comme fait (terminé).',
+      jsonb_build_object('vin', NEW.vin, 'vessel_id', NEW.vessel_id)
+    );
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_vehicles_state_change_notification ON public.vehicles;
+CREATE TRIGGER trg_vehicles_state_change_notification
+  AFTER UPDATE OF state ON public.vehicles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.trg_vehicles_state_change_notification_fn();
+
+
+-- Trigger 9.6: Inspections insert of type 'ancienne' (old vehicle inspected)
+CREATE OR REPLACE FUNCTION public.trg_inspections_insert_notification_fn()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+  v_member_name TEXT;
+  v_vessel_name TEXT;
+BEGIN
+  IF NEW.type = 'ancienne' THEN
+    SELECT name INTO v_member_name FROM public.members WHERE id = NEW.member_id;
+    IF NEW.vessel_id IS NOT NULL THEN
+      SELECT name INTO v_vessel_name FROM public.vessels WHERE id = NEW.vessel_id;
+    END IF;
+
+    INSERT INTO public.notifications (company_id, type, title, body, data, sender_member_id)
+    VALUES (
+      NEW.company_id,
+      'inspection_submitted',
+      'Véhicule ancien inspecté',
+      COALESCE(v_member_name, 'Un employé') || ' a inspecté un véhicule ancien' || COALESCE(' sur le navire ' || v_vessel_name, '') || '.',
+      jsonb_build_object('inspection_id', NEW.id, 'vessel_id', NEW.vessel_id),
+      NEW.member_id
+    );
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_inspections_insert_notification ON public.inspections;
+CREATE TRIGGER trg_inspections_insert_notification
+  AFTER INSERT ON public.inspections
+  FOR EACH ROW
+  EXECUTE FUNCTION public.trg_inspections_insert_notification_fn();
+

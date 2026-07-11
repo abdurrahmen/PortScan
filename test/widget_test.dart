@@ -7,15 +7,19 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:expertise_manager/main.dart';
 
 void main() {
   testWidgets('Splash page smoke test', (WidgetTester tester) async {
     // Build our app and trigger a frame.
-    await tester.pumpWidget(const PortScanApp());
+    await tester.pumpWidget(const ProviderScope(child: PortScanApp()));
 
     // Verify that SplashPage is shown (contains 'PortScan').
     expect(find.text('PortScan'), findsOneWidget);
+
+    // Let the splash timer and transition animation finish so no timers are left pending.
+    await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 }

@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:toastification/toastification.dart';
 import 'core/theme/app_theme.dart';
+import 'core/services/push_notification_service.dart';
+import 'core/services/session_service.dart';
 import 'presentation/auth/splash_page.dart';
 import 'presentation/auth/welcome_page.dart';
 import 'presentation/auth/create_company_page.dart';
@@ -78,11 +80,20 @@ void main() async {
   );
 }
 
-class PortScanApp extends StatelessWidget {
+class PortScanApp extends ConsumerWidget {
   const PortScanApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Listen to session changes to register push notification tokens dynamically
+    ref.listen<AppSession?>(sessionProvider, (previous, next) {
+      if (next != null && next.companyId.isNotEmpty && next.memberId.isNotEmpty) {
+        // Safe database client access
+        final supabase = Supabase.instance.client;
+        PushNotificationService.initialize(supabase, next.companyId, next.memberId);
+      }
+    });
+
     return ToastificationWrapper(
       child: MaterialApp(
         title: 'PortScan',

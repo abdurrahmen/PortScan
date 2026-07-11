@@ -21,23 +21,61 @@ final notificationRepositoryProvider = Provider<NotificationRepository?>((ref) {
   );
 });
 
-final unreadNotificationCountProvider = StreamProvider<int>((ref) {
+final notificationReadsStreamProvider = StreamProvider<List<String>>((ref) {
   final repo = ref.watch(notificationRepositoryProvider);
-  if (repo == null) return Stream.value(0);
-  return repo.watchUnreadCount();
+  if (repo == null) return Stream.value([]);
+  return repo.watchReadNotificationIds();
 });
 
-final notificationsStreamProvider = StreamProvider<List<AppNotification>>((ref) {
+final notificationsRawStreamProvider = StreamProvider<List<AppNotification>>((ref) {
   final repo = ref.watch(notificationRepositoryProvider);
   if (repo == null) return Stream.value([]);
   return repo.watchNotifications();
 });
 
+final unreadNotificationCountProvider = StreamProvider<int>((ref) {
+  final notifications = ref.watch(notificationsRawStreamProvider).valueOrNull ?? [];
+  final readIds = ref.watch(notificationReadsStreamProvider).valueOrNull ?? [];
+  final repo = ref.watch(notificationRepositoryProvider);
+  if (repo == null) return Stream.value(0);
+
+  final count = notifications.where((n) {
+    final recipient = n.recipientMemberId;
+    final isForMe = recipient == null || recipient == repo.memberId;
+    return isForMe && !readIds.contains(n.id);
+  }).length;
+
+  return Stream.value(count);
+});
+
+final notificationsStreamProvider = StreamProvider<List<AppNotification>>((ref) {
+  final notifications = ref.watch(notificationsRawStreamProvider).valueOrNull ?? [];
+  final readIds = ref.watch(notificationReadsStreamProvider).valueOrNull ?? [];
+
+  final resolved = notifications.map((n) {
+    return AppNotification(
+      id: n.id,
+      companyId: n.companyId,
+      recipientMemberId: n.recipientMemberId,
+      senderMemberId: n.senderMemberId,
+      type: n.type,
+      title: n.title,
+      body: n.body,
+      data: n.data,
+      read: readIds.contains(n.id),
+      createdAt: n.createdAt,
+    );
+  }).toList();
+
+  return Stream.value(resolved);
+});
+
 // ── Abstract interface ────────────────────────────────────────────────────────
 
 abstract class NotificationRepository {
-  Stream<int> watchUnreadCount();
+  String get memberId;
   Stream<List<AppNotification>> watchNotifications();
+  Stream<List<String>> watchReadNotificationIds();
   Future<void> markRead(String id);
   Future<void> markAllRead();
   Future<void> createNotification({
@@ -65,19 +103,12 @@ class SupabaseNotificationRepository implements NotificationRepository {
   });
 
   @override
-  Stream<int> watchUnreadCount() {
+  Stream<List<String>> watchReadNotificationIds() {
     return supabase
-        .from('notifications')
-        .stream(primaryKey: ['id'])
-        .eq('company_id', companyId)
-        .map((rows) {
-          return rows.where((row) {
-            final recipient = row['recipient_member_id'] as String?;
-            final isForMe = recipient == null || recipient == memberId;
-            final isUnread = row['read'] as bool? ?? false;
-            return isForMe && !isUnread;
-          }).length;
-        });
+        .from('notification_reads')
+        .stream(primaryKey: ['notification_id', 'member_id'])
+        .eq('member_id', memberId)
+        .map((rows) => rows.map((row) => row['notification_id'] as String).toList());
   }
 
   @override
@@ -99,40 +130,24 @@ class SupabaseNotificationRepository implements NotificationRepository {
   @override
   Future<void> markRead(String id) async {
     try {
-      await supabase
-          .from('notifications')
-          .update({'read': true})
-          .eq('id', id);
+      await supabase.from('notification_reads').insert({
+        'notification_id': id,
+        'member_id': memberId,
+      });
     } on PostgrestException catch (e) {
+      if (e.code == '23505') return; // code 23505 is unique_violation, so already read
       throw AppException('Erreur: ${e.message}');
     } catch (_) {
-      // Non-fatal — mark-read failures should not crash the UI
+      // Non-fatal
     }
   }
 
   @override
   Future<void> markAllRead() async {
     try {
-      // Mark all unread notifications for this member (direct + broadcast)
-      await supabase
-          .from('notifications')
-          .update({'read': true})
-          .eq('company_id', companyId)
-          .eq('recipient_member_id', memberId)
-          .eq('read', false);
-
-      // Also mark broadcast (null recipient) notifications
-      await supabase.rpc('mark_broadcast_notifications_read', params: {
+      await supabase.rpc('mark_all_notifications_read', params: {
         'p_company_id': companyId,
-      }).catchError((_) async {
-        // Fallback: direct update if RPC not available
-        // Supabase Dart client uses .isFilter() for IS NULL
-        await supabase
-            .from('notifications')
-            .update({'read': true})
-            .eq('company_id', companyId)
-            .filter('recipient_member_id', 'is', 'null')
-            .eq('read', false);
+        'p_member_id': memberId,
       });
     } on PostgrestException catch (_) {
       // Non-fatal

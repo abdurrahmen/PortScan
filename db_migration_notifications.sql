@@ -277,13 +277,13 @@ CREATE TRIGGER trg_reserve_insert_notification
   EXECUTE FUNCTION public.trg_reserve_insert_notification_fn();
 
 
--- Trigger 9.5: Vehicle state changes from pending to found or done
+-- Trigger 9.5: Vehicle state changes from any state to found or done
 CREATE OR REPLACE FUNCTION public.trg_vehicles_state_change_notification_fn()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE
   v_member_name TEXT;
 BEGIN
-  IF NEW.state = 'found' AND (OLD.state IS NULL OR OLD.state = 'pending') THEN
+  IF NEW.state = 'found' AND (OLD.state IS NULL OR OLD.state != 'found') THEN
     IF NEW.found_by_member_id IS NOT NULL THEN
       SELECT name INTO v_member_name FROM public.members WHERE id = NEW.found_by_member_id;
     END IF;
@@ -350,4 +350,46 @@ CREATE TRIGGER trg_inspections_insert_notification
   AFTER INSERT ON public.inspections
   FOR EACH ROW
   EXECUTE FUNCTION public.trg_inspections_insert_notification_fn();
+
+
+-- ────────────────────────────────────────────────────────────
+-- 10. NEW TABLE: notification_reads (Per-user read tracking)
+-- ────────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS public.notification_reads (
+  notification_id UUID NOT NULL REFERENCES public.notifications(id) ON DELETE CASCADE,
+  member_id       UUID NOT NULL REFERENCES public.members(id) ON DELETE CASCADE,
+  read_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (notification_id, member_id)
+);
+
+ALTER TABLE public.notification_reads ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "authenticated_all" ON public.notification_reads;
+CREATE POLICY "authenticated_all" ON public.notification_reads FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+DO $$ BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.notification_reads;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+
+-- ────────────────────────────────────────────────────────────
+-- 11. RPC FUNCTION: mark_all_notifications_read
+-- ────────────────────────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION public.mark_all_notifications_read(
+  p_company_id UUID,
+  p_member_id UUID
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN
+  INSERT INTO public.notification_reads (notification_id, member_id)
+  SELECT n.id, p_member_id
+  FROM public.notifications n
+  WHERE n.company_id = p_company_id
+    AND (n.recipient_member_id IS NULL OR n.recipient_member_id = p_member_id)
+  ON CONFLICT (notification_id, member_id) DO NOTHING;
+END;
+$$;
+
 

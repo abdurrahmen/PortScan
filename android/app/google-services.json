@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1070726068431",
+    "project_id": "expertise-app1",
+    "storage_bucket": "expertise-app1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1070726068431:android:6eef9eba36a18d87c15fba",
+        "android_client_info": {
+          "package_name": "com.example.expertise_manager"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBRIwXpnvI8pvmDh4zNYv4iHGDReNo7IcA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

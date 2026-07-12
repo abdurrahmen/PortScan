@@ -5,6 +5,11 @@ allprojects {
     }
 }
 
+plugins {
+    // ... leave your existing plugins here if there were any others
+    id("com.google.gms.google-services") version "4.4.2" apply false
+}
+
 val newBuildDir: Directory =
     rootProject.layout.buildDirectory
         .dir("../../build")
@@ -15,6 +20,7 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+
 subprojects {
     afterEvaluate {
         val android = project.extensions.findByName("android")

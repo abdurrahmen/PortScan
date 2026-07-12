@@ -9,6 +9,7 @@ import '../../data/repositories/vehicle_repository.dart';
 import '../../data/repositories/vessel_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import 'ps_input.dart';
+import 'transiteur_picker.dart';
 
 /// Bottom sheet for adding a new vehicle or editing an existing one.
 ///
@@ -58,9 +59,9 @@ class _VehicleFormSheetState extends ConsumerState<VehicleFormSheet> {
       TextEditingController(text: widget.existingVehicle?.vin ?? '');
   late final _modelCtrl =
       TextEditingController(text: widget.existingVehicle?.model ?? '');
-  late final _transiteurCtrl =
-      TextEditingController(text: widget.existingVehicle?.transiteur ?? '');
 
+  late String _selectedTransiteur =
+      widget.existingVehicle?.transiteur ?? '';
   late String? _selectedVesselId =
       widget.existingVehicle?.vesselId ?? widget.defaultVesselId;
   late String? _selectedCategoryId = widget.existingVehicle?.categoryId;
@@ -74,7 +75,6 @@ class _VehicleFormSheetState extends ConsumerState<VehicleFormSheet> {
   void dispose() {
     _vinCtrl.dispose();
     _modelCtrl.dispose();
-    _transiteurCtrl.dispose();
     super.dispose();
   }
 
@@ -112,7 +112,7 @@ class _VehicleFormSheetState extends ConsumerState<VehicleFormSheet> {
         await repo.updateVehicle(
           vin: widget.existingVehicle!.vin,
           model: _modelCtrl.text,
-          transiteur: _transiteurCtrl.text,
+          transiteur: _selectedTransiteur,
           categoryId: _selectedCategoryId ?? '',
           vesselId: _selectedVesselId,
           urgent: _urgent,
@@ -122,7 +122,7 @@ class _VehicleFormSheetState extends ConsumerState<VehicleFormSheet> {
           vin: vin,
           vesselId: _selectedVesselId!,
           model: _modelCtrl.text,
-          transiteur: _transiteurCtrl.text,
+          transiteur: _selectedTransiteur,
           categoryId: _selectedCategoryId,
           urgent: _urgent,
         );
@@ -189,6 +189,15 @@ class _VehicleFormSheetState extends ConsumerState<VehicleFormSheet> {
     final vessels = ref.watch(vesselsStreamProvider).valueOrNull ?? [];
     final activeVessels = vessels.where((v) => v.status == 'actif').toList();
     final categories = ref.watch(categoriesProvider).valueOrNull ?? [];
+
+    // Derive distinct transiteurs from all vehicles in the DB
+    final allVehicles = ref.watch(vehiclesStreamProvider).valueOrNull ?? [];
+    final existingTransiteurs = allVehicles
+        .map((v) => v.transiteur ?? '')
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
 
     return Container(
       decoration: const BoxDecoration(
@@ -276,11 +285,14 @@ class _VehicleFormSheetState extends ConsumerState<VehicleFormSheet> {
             const SizedBox(height: 16),
 
             // Transiteur
-            PSInput(
-              controller: _transiteurCtrl,
-              label: 'Transitaire',
-              hint: 'Nom du transitaire',
-              leadingIcon: LucideIcons.building2,
+            Text('Transitaire',
+                style: AppTypography.label
+                    .copyWith(color: AppColors.textSecondary)),
+            const SizedBox(height: 6),
+            TransiteurPicker(
+              value: _selectedTransiteur,
+              existingTransiteurs: existingTransiteurs,
+              onChanged: (val) => setState(() => _selectedTransiteur = val),
             ),
             const SizedBox(height: 16),
 

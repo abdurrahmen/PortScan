@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/ps_app_bar.dart';
+import '../../../core/widgets/transiteur_picker.dart';
+import '../../../data/repositories/vehicle_repository.dart';
 import '../notifiers/import_notifier.dart';
 import '../models/import_models.dart';
 import 'review_screen.dart';
@@ -302,7 +303,7 @@ class ImportScreen extends ConsumerWidget {
   }
 }
 
-class _FileQueueItem extends StatefulWidget {
+class _FileQueueItem extends ConsumerStatefulWidget {
   final ImportFile file;
   final int index;
   final ImportNotifier notifier;
@@ -316,21 +317,21 @@ class _FileQueueItem extends StatefulWidget {
   });
 
   @override
-  State<_FileQueueItem> createState() => _FileQueueItemState();
+  ConsumerState<_FileQueueItem> createState() => _FileQueueItemState();
 }
 
-class _FileQueueItemState extends State<_FileQueueItem> {
-  late final TextEditingController _transiteurCtrl =
-      TextEditingController(text: widget.file.transiteur);
-
-  @override
-  void dispose() {
-    _transiteurCtrl.dispose();
-    super.dispose();
-  }
+class _FileQueueItemState extends ConsumerState<_FileQueueItem> {
 
   @override
   Widget build(BuildContext context) {
+    // Collect distinct transiteurs from all existing vehicles
+    final allVehicles = ref.watch(vehiclesStreamProvider).valueOrNull ?? [];
+    final existingTransiteurs = allVehicles
+        .map((v) => v.transiteur ?? '')
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
     final file = widget.file;
     final bool isPdf = file.name.toLowerCase().endsWith('.pdf');
     final Color statusColor = _getStatusColor(file.status);
@@ -436,70 +437,29 @@ class _FileQueueItemState extends State<_FileQueueItem> {
           // ── Transiteur field ─────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            child: Row(
-              children: [
-                Icon(LucideIcons.building2,
-                    size: 14,
-                    color: isEditable && file.transiteur.trim().isEmpty
-                        ? AppColors.warning
-                        : AppColors.textMuted),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: isEditable
-                      ? TextField(
-                          controller: _transiteurCtrl,
-                          style: AppTypography.body13
-                              .copyWith(color: AppColors.textPrimary),
-                          decoration: InputDecoration(
-                            hintText: 'Transitaire * (obligatoire)',
-                            hintStyle: AppTypography.body13.copyWith(
-                              color: file.transiteur.trim().isEmpty
-                                  ? AppColors.warning
-                                  : AppColors.textMuted,
-                            ),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 8),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide(
-                                color: file.transiteur.trim().isEmpty
-                                    ? AppColors.warning
-                                    : AppColors.border,
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide(
-                                color: file.transiteur.trim().isEmpty
-                                    ? AppColors.warning
-                                    : AppColors.border,
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(
-                                  color: AppColors.primary, width: 1.5),
-                            ),
-                          ),
-                          onChanged: (val) {
-                            widget.notifier
-                                .setFileTransiteur(widget.index, val.trim());
-                          },
-                        )
-                      : Text(
-                          file.transiteur.isNotEmpty
-                              ? file.transiteur
-                              : '—',
-                          style: AppTypography.body13.copyWith(
-                            color: file.transiteur.isNotEmpty
-                                ? AppColors.textPrimary
-                                : AppColors.textMuted,
-                          ),
+            child: isEditable
+                ? TransiteurPicker(
+                    value: file.transiteur,
+                    existingTransiteurs: existingTransiteurs,
+                    isRequired: true,
+                    onChanged: (val) =>
+                        widget.notifier.setFileTransiteur(widget.index, val),
+                  )
+                : Row(
+                    children: [
+                      Icon(LucideIcons.building2,
+                          size: 14, color: AppColors.textMuted),
+                      const SizedBox(width: 8),
+                      Text(
+                        file.transiteur.isNotEmpty ? file.transiteur : '—',
+                        style: AppTypography.body13.copyWith(
+                          color: file.transiteur.isNotEmpty
+                              ? AppColors.textPrimary
+                              : AppColors.textMuted,
                         ),
-                ),
-              ],
-            ),
+                      ),
+                    ],
+                  ),
           ),
         ],
       ),

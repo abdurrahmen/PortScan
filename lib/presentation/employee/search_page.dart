@@ -330,40 +330,60 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                           // Always show the action sheet — quick status buttons work for any state
                                           PendingVehicleActionSheet.show(context, vehicle: v);
                                         },
+                                        contentPadding: const EdgeInsets.symmetric(
+                                            horizontal: AppSpacing.base, vertical: 4),
                                         title: Row(
+                                          crossAxisAlignment: CrossAxisAlignment.center,
                                           children: [
-                                            PsVinChip(
-                                              vin: v.vin,
-                                              query: _searchCtrl.text,
-                                              onInfoTap: () => VehicleDetailSheet.show(context, vehicle: v),
+                                            Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                PsVinChip(
+                                                  vin: v.vin,
+                                                  query: _searchCtrl.text,
+                                                  onInfoTap: () => VehicleDetailSheet.show(context, vehicle: v),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  (v.transiteur != null && v.transiteur!.isNotEmpty)
+                                                      ? v.transiteur!
+                                                      : 'Sans transitaire',
+                                                  style: AppTypography.body12.copyWith(color: AppColors.textSecondary),
+                                                ),
+                                              ],
                                             ),
-                                            const SizedBox(width: AppSpacing.sm),
+                                            const SizedBox(width: AppSpacing.base),
                                             Expanded(
                                               child: HighlightedText(
                                                 text: v.model,
                                                 query: _searchCtrl.text,
                                                 style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
-                                                maxLines: 1,
+                                                maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
                                               ),
                                             ),
-                                          ],
-                                        ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            if (v.categoryId != null) ...[
-                                              PSChip(label: 'Cat', variant: PSChipVariant.category, categoryIndex: catIndex),
-                                              const SizedBox(width: 8),
-                                            ],
-                                            if (v.urgent && v.status == VehicleStatus.enAttente)
-                                              Icon(LucideIcons.alertTriangle, color: AppColors.error, size: 18),
-                                            if (v.status == VehicleStatus.fait)
-                                              Icon(LucideIcons.checkCheck, color: AppColors.primary, size: 20)
-                                            else if (v.status == VehicleStatus.trouve)
-                                              Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 20)
-                                            else
-                                              Icon(LucideIcons.clock, color: AppColors.warning, size: 20),
+                                            const SizedBox(width: AppSpacing.base),
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                if (v.urgent && v.status == VehicleStatus.enAttente)
+                                                  Padding(
+                                                    padding: const EdgeInsets.only(right: 8.0),
+                                                    child: Icon(LucideIcons.alertTriangle, color: AppColors.error, size: 18),
+                                                  ),
+                                                if (v.categoryId != null) ...[
+                                                  PSChip(label: 'Cat', variant: PSChipVariant.category, categoryIndex: catIndex),
+                                                  const SizedBox(width: 8),
+                                                ],
+                                                if (v.status == VehicleStatus.fait)
+                                                  Icon(LucideIcons.checkCheck, color: AppColors.primary, size: 20)
+                                                else if (v.status == VehicleStatus.trouve)
+                                                  Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 20)
+                                                else
+                                                  Icon(LucideIcons.clock, color: AppColors.warning, size: 20),
+                                              ],
+                                            ),
                                           ],
                                         ),
                                       ),

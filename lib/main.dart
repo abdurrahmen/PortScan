@@ -94,6 +94,13 @@ class PortScanApp extends ConsumerWidget {
       }
     });
 
+    // Initialize push notifications immediately if already logged in on startup
+    final session = ref.read(sessionProvider);
+    if (session != null && session.companyId.isNotEmpty && session.memberId.isNotEmpty) {
+      final supabase = Supabase.instance.client;
+      PushNotificationService.initialize(supabase, session.companyId, session.memberId);
+    }
+
     return ToastificationWrapper(
       child: MaterialApp(
         title: 'PortScan',

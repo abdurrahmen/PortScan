@@ -35,7 +35,7 @@ class VehicleFormSheet extends ConsumerStatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => UncontrolledProviderScope(
+      builder: (context) => UncontrolledProviderScope(
         container: container,
         child: Padding(
           padding: EdgeInsets.only(
@@ -190,6 +190,29 @@ class _VehicleFormSheetState extends ConsumerState<VehicleFormSheet> {
     final activeVessels = vessels.where((v) => v.status == 'actif').toList();
     final categories = ref.watch(categoriesProvider).valueOrNull ?? [];
 
+    // Ensure the selected vessel is present in the list, even if completed/inactive
+    final displayVessels = List<Vessel>.from(activeVessels);
+    if (_selectedVesselId != null &&
+        !displayVessels.any((v) => v.id == _selectedVesselId)) {
+      final matchingVessel = vessels.firstWhere(
+        (v) => v.id == _selectedVesselId,
+        orElse: () => Vessel(id: _selectedVesselId!, name: 'Navire archivé/autre'),
+      );
+      displayVessels.add(matchingVessel);
+    }
+
+    // Ensure the selected category is present in the list
+    final displayCategories = List<VehicleCategory>.from(categories);
+    if (_selectedCategoryId != null &&
+        _selectedCategoryId!.isNotEmpty &&
+        !displayCategories.any((c) => c.id == _selectedCategoryId)) {
+      displayCategories.add(VehicleCategory(
+        id: _selectedCategoryId!,
+        name: 'Catégorie inconnue',
+        colorIndex: 0,
+      ));
+    }
+
     // Derive distinct transiteurs from all vehicles in the DB
     final allVehicles = ref.watch(vehiclesStreamProvider).valueOrNull ?? [];
     final existingTransiteurs = allVehicles
@@ -315,7 +338,7 @@ class _VehicleFormSheetState extends ConsumerState<VehicleFormSheet> {
                   isExpanded: true,
                   value: _selectedVesselId,
                   hint: const Text('Sélectionner un navire'),
-                  items: activeVessels
+                  items: displayVessels
                       .map((v) => DropdownMenuItem(
                           value: v.id, child: Text(v.name)))
                       .toList(),
@@ -350,7 +373,7 @@ class _VehicleFormSheetState extends ConsumerState<VehicleFormSheet> {
                       value: '',
                       child: Text('Aucune catégorie'),
                     ),
-                    ...categories.map((c) => DropdownMenuItem(
+                    ...displayCategories.map((c) => DropdownMenuItem(
                         value: c.id, child: Text(c.name))),
                   ],
                   onChanged: (v) =>

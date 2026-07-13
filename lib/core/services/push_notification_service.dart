@@ -2,6 +2,18 @@ import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../firebase_options.dart';
+
+/// Background handler — MUST be a top-level function (not a class method).
+/// Called when a notification arrives while the app is terminated or in background.
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // Firebase must be initialized in the background isolate before anything else.
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  if (kDebugMode) {
+    debugPrint('[PUSH] Background notification received: ${message.notification?.title}');
+  }
+}
 
 /// Service to handle system push notifications via Firebase Cloud Messaging (FCM).
 /// Registers the device token in Supabase `member_devices` table.
@@ -12,13 +24,21 @@ class PushNotificationService {
   static bool _initialized = false;
 
   /// Initialize Firebase and FCM listeners.
-  /// Wraps initialization in a try-catch to prevent app crash if Firebase configuration is missing.
-  static Future<void> initialize(SupabaseClient supabase, String companyId, String memberId) async {
+  static Future<void> initialize(
+    SupabaseClient supabase,
+    String companyId,
+    String memberId,
+  ) async {
     if (_initialized) return;
 
     try {
-      // Initialize Firebase (will look for google-services.json / GoogleService-Info.plist)
-      await Firebase.initializeApp();
+      // Initialize Firebase with the generated options (fixes silent crash)
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+
+      // Register the background handler (must be called before any other FCM usage)
+      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
       // Request notification permissions
       final settings = await _messaging.requestPermission(
@@ -27,58 +47,79 @@ class PushNotificationService {
         sound: true,
       );
 
-      if (settings.authorizationStatus == AuthorizationStatus.authorized) {
-        if (kDebugMode) {
-          debugPrint('[PUSH] Notification permission granted.');
-        }
+      if (kDebugMode) {
+        debugPrint('[PUSH] Permission status: ${settings.authorizationStatus}');
+      }
 
-        // Get the device token
+      if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional) {
+
+        // Get the FCM token
         final token = await _messaging.getToken();
+        if (kDebugMode) {
+          debugPrint('[PUSH] FCM token: ${token?.substring(0, 20)}...');
+        }
         if (token != null) {
           await registerDeviceToken(supabase, companyId, memberId, token);
         }
 
-        // Listen for token updates
+        // Listen for token refreshes
         _messaging.onTokenRefresh.listen((newToken) {
+          if (kDebugMode) {
+            debugPrint('[PUSH] Token refreshed, re-registering.');
+          }
           registerDeviceToken(supabase, companyId, memberId, newToken);
         });
 
-        // Set up foreground notification presentation
+        // Foreground notifications: show as system notification (Android 13+)
         await _messaging.setForegroundNotificationPresentationOptions(
           alert: true,
           badge: true,
           sound: true,
         );
 
-        // Listen for foreground messages
+        // Foreground message listener
         FirebaseMessaging.onMessage.listen((RemoteMessage message) {
           if (kDebugMode) {
-            debugPrint('[PUSH] Foreground message received: ${message.notification?.title}');
+            debugPrint('[PUSH] Foreground message: ${message.notification?.title}');
           }
         });
 
-        // Listen for background message taps causing app to open
+        // App opened from notification tap
         FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
           if (kDebugMode) {
-            debugPrint('[PUSH] App opened by notification tap: ${message.data}');
+            debugPrint('[PUSH] Notification tap opened app: ${message.data}');
           }
         });
 
+        // Check if app was launched from a terminated state via notification
+        final initialMessage = await _messaging.getInitialMessage();
+        if (initialMessage != null && kDebugMode) {
+          debugPrint('[PUSH] App launched by notification: ${initialMessage.data}');
+        }
+
         _initialized = true;
+        if (kDebugMode) {
+          debugPrint('[PUSH] Push notifications initialized successfully.');
+        }
       } else {
         if (kDebugMode) {
-          debugPrint('[PUSH] Notification permission denied.');
+          debugPrint('[PUSH] Notification permission denied — no push notifications.');
         }
+      }
+    } on UnsupportedError catch (e) {
+      // Platform not configured (e.g. web, desktop) — safe to ignore
+      if (kDebugMode) {
+        debugPrint('[PUSH] Platform not configured for FCM: $e');
       }
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[PUSH] Firebase initialization / FCM setup failed: $e');
-        debugPrint('[PUSH] Push notifications will not be active.');
+        debugPrint('[PUSH] Firebase init failed: $e');
       }
     }
   }
 
-  /// Sends the device token to Supabase `member_devices` table.
+  /// Register device FCM token in Supabase `member_devices` table.
   static Future<void> registerDeviceToken(
     SupabaseClient supabase,
     String companyId,
@@ -106,11 +147,11 @@ class PushNotificationService {
       );
 
       if (kDebugMode) {
-        debugPrint('[PUSH] Token successfully registered in Supabase.');
+        debugPrint('[PUSH] Token registered in Supabase for $platform.');
       }
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[PUSH] Failed to register token in Supabase: $e');
+        debugPrint('[PUSH] Failed to register token: $e');
       }
     }
   }

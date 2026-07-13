@@ -34,12 +34,10 @@ class NotificationSheet extends ConsumerStatefulWidget {
 
 class _NotificationSheetState extends ConsumerState<NotificationSheet> {
   @override
-  void initState() {
-    super.initState();
-    // Mark all read when the sheet opens
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(notificationRepositoryProvider)?.markAllRead();
-    });
+  void dispose() {
+    // Mark all read when the sheet is closed/dismissed
+    ref.read(notificationRepositoryProvider)?.markAllRead();
+    super.dispose();
   }
 
   @override
@@ -184,17 +182,22 @@ class _SectionHeader extends StatelessWidget {
 
 // ── Single notification tile ──────────────────────────────────────────────────
 
-class AppNotificationTile extends StatelessWidget {
+class AppNotificationTile extends ConsumerWidget {
   const AppNotificationTile({super.key, required this.n});
   final AppNotification n;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       color: n.read ? null : AppColors.primarySubtle,
       child: Column(
         children: [
           ListTile(
+            onTap: n.read
+                ? null
+                : () {
+                    ref.read(notificationRepositoryProvider)?.markRead(n.id);
+                  },
             contentPadding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.xl, vertical: 4),
             leading: _typeIcon(n.type),

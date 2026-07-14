@@ -391,7 +391,8 @@ class ImportNotifier extends StateNotifier<ImportState> {
       r'(?:model|modèle|marca|brand)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\s\-]{2,20})',
       caseSensitive: false,
     );
-    return modelRegex.firstMatch(context)?.group(1)?.trim();
+    final candidate = modelRegex.firstMatch(context)?.group(1)?.trim();
+    return looksLikeGarbageModelCode(candidate) ? null : candidate;
   }
 
   // ──────────────────────────────────────────────────────────────────────

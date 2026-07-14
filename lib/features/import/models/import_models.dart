@@ -49,6 +49,44 @@ class ImportFile {
   }
 }
 
+/// Returns true if [text] looks like a raw alphanumeric code (VIN fragment,
+/// engine number, container number) rather than a real "Brand Model Type"
+/// description. Used to reject garbage before it reaches the review screen.
+bool looksLikeGarbageModelCode(String? text) {
+  if (text == null || text.trim().isEmpty) return false;
+  final compact = text.toUpperCase().replaceAll(' ', '').replaceAll('-', '');
+
+  // Must be all-alphanumeric, 8+ chars, mixing letters and digits, to be
+  // suspicious in the first place — real model names have spaces and words.
+  if (compact.length < 8) return false;
+  if (!RegExp(r'^[A-Z0-9]+$').hasMatch(compact)) return false;
+
+  final hasDigit = RegExp(r'[0-9]').hasMatch(compact);
+  final hasLetter = RegExp(r'[A-Z]').hasMatch(compact);
+  if (!hasDigit || !hasLetter) return false;
+
+  // If a known brand name appears in the raw text (with spaces preserved),
+  // it's a legitimate model description, not garbage — allow it through.
+  const knownBrands = [
+    'SHACMAN', 'JMC', 'XCMG', 'SINOTRUK', 'HOWO', 'DONGFENG', 'FAW',
+    'FOTON', 'DAYUN', 'CHENGLONG', 'ISUZU', 'SANY', 'ZOOMLION',
+    'LIUGONG', 'CIMC',
+  ];
+  final upperOriginal = text.toUpperCase();
+  if (knownBrands.any((b) => upperOriginal.contains(b))) return false;
+
+  // Also allow through if it contains a recognisable French vehicle-type word
+  const typeWords = [
+    'CAMION', 'SEMI-REMORQUE', 'SEMI REMORQUE', 'PELLE', 'CHARGEUSE',
+    'NIVELEUSE', 'ROULEAU', 'COMPACTEUR', 'BULLDOZER', 'GRUE', 'TRACTEUR',
+  ];
+  if (typeWords.any((w) => upperOriginal.contains(w))) return false;
+
+  // Otherwise: 8+ chars, alphanumeric mix, no recognisable brand or type word
+  // -> treat as garbage.
+  return true;
+}
+
 class ExtractedVehicle {
   String? vin;
   String? vessel;
@@ -77,10 +115,13 @@ class ExtractedVehicle {
   });
 
   factory ExtractedVehicle.fromJson(Map<String, dynamic> json, String sourceFileName) {
+    final rawModel = json['model'] as String?;
+    final cleanModel = looksLikeGarbageModelCode(rawModel) ? null : rawModel;
+
     return ExtractedVehicle(
       vin: json['vin'],
       vessel: json['vessel'],
-      model: json['model'],
+      model: cleanModel,
       transiteur: json['transiteur'],
       suggestedCategory: json['suggested_category'],
       type: json['type'] ?? 'recente',

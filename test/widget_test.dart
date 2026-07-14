@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:expertise_manager/main.dart';
+import 'package:expertise_manager/features/import/models/import_models.dart';
 
 void main() {
   testWidgets('Splash page smoke test', (WidgetTester tester) async {
@@ -21,5 +22,22 @@ void main() {
 
     // Let the splash timer and transition animation finish so no timers are left pending.
     await tester.pumpAndSettle(const Duration(seconds: 3));
+  });
+
+  test('looksLikeGarbageModelCode unit tests', () {
+    // Legitimate model names (should return false)
+    expect(looksLikeGarbageModelCode('Shacman F2000 Camion Benne'), isFalse);
+    expect(looksLikeGarbageModelCode('XCMG GR215 Niveleuse'), isFalse);
+    expect(looksLikeGarbageModelCode('JMC T822 Camion Benne'), isFalse);
+    expect(looksLikeGarbageModelCode('CIMC Semi-remorque Plateau'), isFalse);
+    expect(looksLikeGarbageModelCode('HOWO A7'), isFalse); // Short but has known brand
+    expect(looksLikeGarbageModelCode(null), isFalse);
+    expect(looksLikeGarbageModelCode(''), isFalse);
+    expect(looksLikeGarbageModelCode('   '), isFalse);
+
+    // Garbage codes (should return true)
+    expect(looksLikeGarbageModelCode('zvdn73838zv'), isTrue);
+    expect(looksLikeGarbageModelCode('T2007289'), isTrue);
+    expect(looksLikeGarbageModelCode('LEFYECC31THN09842'), isTrue);
   });
 }

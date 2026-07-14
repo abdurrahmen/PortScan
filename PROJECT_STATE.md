@@ -223,3 +223,18 @@ Quota varies — displayed in Settings as "selon votre quota Google AI Studio".
 - XING SHENG V.26105 → LEFYECC31THN09842, LZGJLJM4XTX038838 ✓
 - Multi-file batch (3 files) → all processed, grouped in review screen ✓
 - Confirmed vehicles written to Supabase vehicles table ✓
+
+## 8. Gemini VIN & Model Precision Upgrades (completed: 2026-07-14)
+
+### Goals
+- Resolve missed VINs on dense Bills of Lading documents.
+- Eliminate garbage alphanumeric strings (e.g. engine codes/container names) from being parsed or fallback-extracted as the vehicle model name.
+
+### What Changed
+1. **Gemini Thinking Config**: Added `'thinkingConfig': {'thinkingBudget': 2048}` and raised `maxOutputTokens` from `4096` to `8192` in `gemini_service.dart` for both document and text extraction.
+2. **Taxonomy Prompt**: Updated the extraction system prompt with strict French translations for vehicle types, lists of known Chinese and international brands, and a strict `{Brand} {Model Code} {Type in French}` formatting requirement.
+3. **Client-Side Validation Guard**: Implemented `looksLikeGarbageModelCode` helper in `import_models.dart` and applied it to `ExtractedVehicle.fromJson` to filter out raw alphanumeric codes (such as "zvdn73838zv") back to `null` (rendering clean editable model fields on screen).
+4. **Local Regex Guard**: Applied `looksLikeGarbageModelCode` in `import_notifier.dart` (`_extractModelNearVin`) for Stage 1 text fallbacks.
+
+### Verified
+- Added unit tests into `test/widget_test.dart` to cover the brand/garbage classifier rules. All tests passed.

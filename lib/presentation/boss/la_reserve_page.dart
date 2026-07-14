@@ -8,8 +8,8 @@ import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/ps_input.dart';
-import '../../core/widgets/ps_vin_chip.dart';
 import '../../core/widgets/vehicle_detail_sheet.dart';
+import '../../core/widgets/vehicle_list_row.dart';
 import '../../core/widgets/highlighted_text.dart';
 import '../../data/models.dart';
 import '../../data/repositories/reserve_repository.dart';
@@ -195,70 +195,33 @@ class _ReserveCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // category is resolved from the item's stored categoryName/colorIndex
-    final catColorIndex = 0; // fallback
-    final catName = 'Inconnu';
     final isMatched = item.status == 'matched';
-    // Use category name/color from the item itself if available
-    final displayCatName = item.categoryName ?? catName;
-    final displayCatIndex = item.categoryColorIndex ?? catColorIndex;
+    final displayCatName = item.categoryName ?? 'Inconnu';
+    final displayCatIndex = item.categoryColorIndex ?? 0;
+    final statusStr = item.status == 'done'
+        ? 'done'
+        : item.status == 'matched'
+            ? 'matched'
+            : 'captured';
 
     return PSCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              PsVinChip(
-                vin: item.vin,
-                onInfoTap: () => VehicleDetailSheet.show(
-                  context,
-                  vehicle: _getOrCreateVehicle(),
-                  reservePhotoUrls: item.photoUrls,
-                ),
-              ),
-              const Spacer(),
-              _buildStateBadge(item.status),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              if (item.model != null) ...[
-                Expanded(
-                  child: HighlightedText(
-                    text: item.model!,
-                    query: searchQuery,
-                    style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              PSChip(label: displayCatName, variant: PSChipVariant.category, categoryIndex: displayCatIndex),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 12,
-                backgroundColor: AppColors.getCategoryBg(displayCatIndex % 6),
-                child: Text(item.employeeName.isNotEmpty ? item.employeeName.substring(0, 1) : '?', style: AppTypography.labelSmall.copyWith(color: AppColors.getCategoryText(displayCatIndex % 6))),
-              ),
-              const SizedBox(width: 8),
-              HighlightedText(
-                text: item.employeeName,
-                query: searchQuery,
-                style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
-              ),
-              const Spacer(),
-              Text('Il y a 2h', style: AppTypography.body12.copyWith(color: AppColors.textMuted)),
-            ],
+          VehicleListRow(
+            vin: item.vin,
+            model: item.model,
+            status: statusStr,
+            memberName: item.employeeName,
+            query: searchQuery,
+            onTap: () => VehicleDetailSheet.show(
+              context,
+              vehicle: _getOrCreateVehicle(),
+              reservePhotoUrls: item.photoUrls,
+            ),
           ),
           if (isMatched && item.linkedVesselName != null) ...[
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.sm),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: const Color(0xFFE6FFFA), borderRadius: BorderRadius.circular(6)),
@@ -275,18 +238,5 @@ class _ReserveCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  Widget _buildStateBadge(String status) {
-    switch (status) {
-      case 'captured':
-        return PSChip(label: 'Capturé', variant: PSChipVariant.filter);
-      case 'matched':
-        return PSChip(label: 'Matché', variant: PSChipVariant.success);
-      case 'done':
-        return PSChip(label: 'Fait', variant: PSChipVariant.primary);
-      default:
-        return const SizedBox();
-    }
   }
 }

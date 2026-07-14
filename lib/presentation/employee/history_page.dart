@@ -11,6 +11,7 @@ import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/ps_input.dart';
 import '../../core/widgets/ps_vin_chip.dart';
 import '../../core/widgets/vehicle_detail_sheet.dart';
+import '../../core/widgets/vehicle_list_row.dart';
 import '../../data/models.dart';
 import '../../core/services/session_service.dart';
 import '../../data/repositories/inspection_repository.dart';
@@ -125,134 +126,107 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                     separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
                     itemBuilder: (context, index) {
                       final insp = filtered[index];
-                      return PSCard(
-                        padding: EdgeInsets.zero,
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.base),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
+                          return PSCard(
+                            padding: EdgeInsets.zero,
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.base),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (insp.vin != null)
-                                    PsVinChip(
-                                      vin: insp.vin!,
-                                      onInfoTap: () => VehicleDetailSheet.show(context, vehicle: _getVehicleForInspection(insp)),
-                                    )
-                                  else
-                                    Expanded(
-                                      child: Row(
-                                        children: [
-                                          const Icon(LucideIcons.ship, size: 16, color: AppColors.textSecondary),
-                                          const SizedBox(width: 6),
-                                          Expanded(
-                                            child: HighlightedText(
-                                              text: 'Véhicule ancien — ${insp.vesselName}',
-                                              query: _searchCtrl.text,
-                                              style: AppTypography.label.copyWith(color: AppColors.textPrimary),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                  // Vehicle identity row
+                                  VehicleListRow(
+                                    vin: insp.vin ?? '',
+                                    model: insp.model,
+                                    status: 'done',
+                                    memberName: insp.memberName,
+                                    query: _searchCtrl.text,
+                                    onTap: () => VehicleDetailSheet.show(
+                                      context,
+                                      vehicle: _getVehicleForInspection(insp),
                                     ),
-                                  const Spacer(),
-                                  Text(insp.timestamp, style: AppTypography.body12.copyWith(color: AppColors.textSecondary)),
-                                ],
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              if (insp.model != null && insp.model!.isNotEmpty)
-                                Row(
-                                  children: [
-                                    Text('Modèle : ', style: AppTypography.body13.copyWith(color: AppColors.textSecondary)),
-                                    Expanded(
-                                      child: HighlightedText(
-                                        text: insp.model!,
-                                        query: _searchCtrl.text,
-                                        style: AppTypography.body13.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.bold),
-                                      ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  Row(
+                                    children: [
+                                      if (insp.type == VehicleType.recente)
+                                        PSChip(label: 'Récente', variant: PSChipVariant.vehicleRecente, icon: LucideIcons.car)
+                                      else
+                                        PSChip(label: 'Ancienne', variant: PSChipVariant.vehicleAncienne, icon: LucideIcons.wrench),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      if (insp.categoryName != null)
+                                        PSChip(label: insp.categoryName!, variant: PSChipVariant.category, categoryIndex: insp.categoryIndex ?? 0),
+                                      const Spacer(),
+                                      Text(insp.timestamp, style: AppTypography.body12.copyWith(color: AppColors.textSecondary)),
+                                    ],
+                                  ),
+                                  const SizedBox(height: AppSpacing.base),
+                                  // Photo thumbnails placeholder
+                                  Row(
+                                    children: List.generate(4, (i) {
+                                      return Container(
+                                        margin: const EdgeInsets.only(right: 8),
+                                        width: 48,
+                                        height: 48,
+                                        decoration: BoxDecoration(
+                                          color: AppColors.border,
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: const Icon(LucideIcons.image, size: 20, color: AppColors.textMuted),
+                                      );
+                                    }),
+                                  ),
+                                  if (insp.notes != null) ...[
+                                    const SizedBox(height: AppSpacing.md),
+                                    HighlightedText(
+                                      text: insp.notes!,
+                                      query: _searchCtrl.text,
+                                      style: AppTypography.body13.copyWith(color: AppColors.textPrimary, fontStyle: FontStyle.italic),
                                     ),
                                   ],
-                                ),
-                              const SizedBox(height: AppSpacing.md),
-                              Row(
-                                children: [
-                                  if (insp.type == VehicleType.recente)
-                                    PSChip(label: 'Récente', variant: PSChipVariant.vehicleRecente, icon: LucideIcons.car)
-                                  else
-                                    PSChip(label: 'Ancienne', variant: PSChipVariant.vehicleAncienne, icon: LucideIcons.wrench),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  if (insp.categoryName != null)
-                                    PSChip(label: insp.categoryName!, variant: PSChipVariant.category, categoryIndex: insp.categoryIndex ?? 0),
-                                ],
-                              ),
-                              const SizedBox(height: AppSpacing.base),
-                              // Fake photo thumbnails
-                              Row(
-                                children: List.generate(4, (i) {
-                                  return Container(
-                                    margin: const EdgeInsets.only(right: 8),
-                                    width: 48,
-                                    height: 48,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.border,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: const Icon(LucideIcons.image, size: 20, color: AppColors.textMuted),
-                                  );
-                                }),
-                              ),
-                              if (insp.notes != null) ...[
-                                const SizedBox(height: AppSpacing.md),
-                                HighlightedText(
-                                  text: insp.notes!,
-                                  query: _searchCtrl.text,
-                                  style: AppTypography.body13.copyWith(color: AppColors.textPrimary, fontStyle: FontStyle.italic),
-                                ),
-                              ],
-                              const SizedBox(height: AppSpacing.base),
-                              const Divider(),
-                              const SizedBox(height: AppSpacing.sm),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  PSButton(
-                                    label: 'Partager',
-                                    icon: LucideIcons.share2,
-                                    variant: PSButtonVariant.ghost,
-                                    isSmall: true,
-                                    onPressed: () {
-                                      final text = [
-                                        if (insp.vin != null) 'VIN: ${insp.vin}',
-                                        'Modèle: ${insp.model ?? "—"}',
-                                        'Navire: ${insp.vesselName}',
-                                      ].join('\n');
-                                      Share.share(text);
-                                    },
-                                  ),
-                                  PSIconButton(
-                                    icon: LucideIcons.trash2,
-                                    color: AppColors.error,
-                                    onPressed: () async {
-                                      final repo = ref.read(inspectionRepositoryProvider);
-                                      if (repo == null) return;
-                                      try {
-                                        await repo.deleteInspection(insp.id);
-                                        ref.invalidate(inspectionsStreamProvider);
-                                      } catch (e) {
-                                        if (context.mounted) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
-                                          );
-                                        }
-                                      }
-                                    },
+                                  const SizedBox(height: AppSpacing.base),
+                                  const Divider(),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      PSButton(
+                                        label: 'Partager',
+                                        icon: LucideIcons.share2,
+                                        variant: PSButtonVariant.ghost,
+                                        isSmall: true,
+                                        onPressed: () {
+                                          final shareText = [
+                                            if (insp.vin != null) 'VIN: ' + insp.vin!,
+                                            'Modèle: ' + (insp.model ?? '—'),
+                                            'Navire: ' + insp.vesselName,
+                                          ].join('\n');
+                                          Share.share(shareText);
+                                        },
+                                      ),
+                                      PSIconButton(
+                                        icon: LucideIcons.trash2,
+                                        color: AppColors.error,
+                                        onPressed: () async {
+                                          final repo = ref.read(inspectionRepositoryProvider);
+                                          if (repo == null) return;
+                                          try {
+                                            await repo.deleteInspection(insp.id);
+                                            ref.invalidate(inspectionsStreamProvider);
+                                          } catch (e) {
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
+                                              );
+                                            }
+                                          }
+                                        },
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
-                            ],
-                          ),
-                        ),
-                      );
+                            ),
+                          );
                     },
                   ),
           ),

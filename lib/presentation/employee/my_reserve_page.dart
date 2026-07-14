@@ -8,8 +8,8 @@ import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/ps_input.dart';
-import '../../core/widgets/ps_vin_chip.dart';
 import '../../core/widgets/vehicle_detail_sheet.dart';
+import '../../core/widgets/vehicle_list_row.dart';
 import '../../data/models.dart';
 import '../../core/services/session_service.dart';
 import '../../data/repositories/reserve_repository.dart';
@@ -150,41 +150,31 @@ class _EmployeeReserveCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final catColorIndex = item.categoryColorIndex ?? 0;
-    final catName = item.categoryName ?? 'Inconnu';
     final isMatched = item.status == 'matched';
+    final statusStr = item.status == 'done'
+        ? 'done'
+        : item.status == 'matched'
+            ? 'matched'
+            : 'captured';
 
     return PSCard(
       backgroundColor: isMatched ? AppColors.successBg : AppColors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              PsVinChip(
-                vin: item.vin,
-                onInfoTap: () => VehicleDetailSheet.show(
-                  context,
-                  vehicle: _getOrCreateVehicle(),
-                  reservePhotoUrls: item.photoUrls,
-                ),
-              ),
-              const Spacer(),
-              _buildStateBadge(item.status),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              if (item.model != null) ...[
-                Text(item.model!, style: AppTypography.body14.copyWith(color: AppColors.textPrimary)),
-                const SizedBox(width: 8),
-              ],
-              PSChip(label: catName, variant: PSChipVariant.category, categoryIndex: catColorIndex),
-            ],
+          VehicleListRow(
+            vin: item.vin,
+            model: item.model,
+            status: statusStr,
+            memberName: item.employeeName,
+            onTap: () => VehicleDetailSheet.show(
+              context,
+              vehicle: _getOrCreateVehicle(),
+              reservePhotoUrls: item.photoUrls,
+            ),
           ),
           if (isMatched) ...[
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.sm),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: AppColors.success, borderRadius: BorderRadius.circular(6)),
@@ -197,24 +187,9 @@ class _EmployeeReserveCard extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Text('Lié à : ${item.linkedVesselName}', style: AppTypography.body12.copyWith(color: AppColors.success)),
           ],
         ],
       ),
     );
-  }
-
-  Widget _buildStateBadge(String status) {
-    switch (status) {
-      case 'captured':
-        return PSChip(label: 'Capturé', variant: PSChipVariant.filter);
-      case 'matched':
-        return PSChip(label: 'Matché', variant: PSChipVariant.success);
-      case 'done':
-        return PSChip(label: 'Fait', variant: PSChipVariant.primary);
-      default:
-        return const SizedBox();
-    }
   }
 }

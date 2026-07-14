@@ -7,12 +7,12 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_button.dart';
-import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/ps_input.dart';
 import '../../core/widgets/ps_progress.dart';
-import '../../core/widgets/ps_vin_chip.dart';
+import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/vehicle_detail_sheet.dart';
 import '../../core/widgets/highlighted_text.dart';
+import '../../core/widgets/vehicle_list_row.dart';
 import '../../data/models.dart';
 import '../../data/repositories/vehicle_repository.dart';
 import '../../data/repositories/vessel_repository.dart';
@@ -225,82 +225,36 @@ class _VesselDetailPageState extends ConsumerState<VesselDetailPage> {
                         separatorBuilder: (context, index) => const Divider(),
                         itemBuilder: (context, index) {
                           final v = displayedVehicles[index];
-                          final catIndex = _categoryColorIndex(v.categoryId, categories);
-                            return ListTile(
-                              onTap: () {
-                                if (widget.isReadOnly && v.status == VehicleStatus.enAttente) {
-                                  PendingVehicleActionSheet.show(context, vehicle: v);
-                                } else if (!widget.isReadOnly && v.status == VehicleStatus.trouve) {
-                                  ref.read(vehicleRepositoryProvider)?.updateVehicleStatus(v.vin, VehicleStatus.fait);
-                                } else {
-                                  VehicleDetailSheet.show(context, vehicle: v);
-                                }
-                              },
-                              onLongPress: widget.isReadOnly
-                                  ? null
-                                  : () async {
-                                      await VehicleFormSheet.show(
-                                        context,
-                                        existingVehicle: v,
-                                      );
-                                    },
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.base, vertical: 4),
-                              title: Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      PsVinChip(
-                                        vin: v.vin,
-                                        query: _searchCtrl.text,
-                                        onInfoTap: () => VehicleDetailSheet.show(context, vehicle: v),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        (v.transiteur != null && v.transiteur!.isNotEmpty)
-                                            ? v.transiteur!
-                                            : 'Sans transitaire',
-                                        style: AppTypography.body12.copyWith(color: AppColors.textSecondary),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(width: AppSpacing.base),
-                                  Expanded(
-                                    child: HighlightedText(
-                                      text: v.model,
-                                      query: _searchCtrl.text,
-                                      style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.base),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (v.urgent && v.status == VehicleStatus.enAttente)
-                                        Padding(
-                                          padding: const EdgeInsets.only(right: 8.0),
-                                          child: Icon(LucideIcons.alertTriangle, color: AppColors.error, size: 18),
-                                        ),
-                                      if (v.categoryId != null) ...[
-                                        PSChip(label: 'Cat', variant: PSChipVariant.category, categoryIndex: catIndex),
-                                        const SizedBox(width: 8),
-                                      ],
-                                      if (v.status == VehicleStatus.fait)
-                                        Icon(LucideIcons.checkCheck, color: AppColors.primary, size: 20)
-                                      else if (v.status == VehicleStatus.trouve)
-                                        Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 20)
-                                      else
-                                        Icon(LucideIcons.clock, color: AppColors.warning, size: 20),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ).animate().fadeIn(duration: 200.ms, delay: (20 * index).ms);
+                          final statusStr = v.status == VehicleStatus.fait
+                              ? 'done'
+                              : v.status == VehicleStatus.trouve
+                                  ? 'found'
+                                  : 'pending';
+                          return VehicleListRow(
+                            vin: v.vin,
+                            model: v.model,
+                            status: statusStr,
+                            urgent: v.urgent,
+                            memberName: v.foundByName,
+                            query: _searchCtrl.text,
+                            onTap: () {
+                              if (widget.isReadOnly && v.status == VehicleStatus.enAttente) {
+                                PendingVehicleActionSheet.show(context, vehicle: v);
+                              } else if (!widget.isReadOnly && v.status == VehicleStatus.trouve) {
+                                ref.read(vehicleRepositoryProvider)?.updateVehicleStatus(v.vin, VehicleStatus.fait);
+                              } else {
+                                VehicleDetailSheet.show(context, vehicle: v);
+                              }
+                            },
+                            onLongPress: widget.isReadOnly
+                                ? null
+                                : () async {
+                                    await VehicleFormSheet.show(
+                                      context,
+                                      existingVehicle: v,
+                                    );
+                                  },
+                          ).animate().fadeIn(duration: 200.ms, delay: (20 * index).ms);
                         },
                       ),
               ),

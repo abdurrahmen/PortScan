@@ -10,6 +10,7 @@ import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/ps_input.dart';
 import '../../core/widgets/ps_vin_chip.dart';
 import '../../core/widgets/vehicle_detail_sheet.dart';
+import '../../core/widgets/vehicle_list_row.dart';
 import '../../core/widgets/highlighted_text.dart';
 import '../../data/models.dart';
 import '../../data/repositories/inspection_repository.dart';
@@ -112,39 +113,22 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            if (insp.vin != null)
-                              PsVinChip(
-                                vin: insp.vin!,
-                                onInfoTap: () async {
-                                  final veh = await ref.read(vehicleRepositoryProvider)?.getVehicleByVin(insp.vin!);
-                                  if (context.mounted && veh != null) VehicleDetailSheet.show(context, vehicle: veh);
-                                },
-                              )
-                            else
-                              Text('Véhicule ancien', style: AppTypography.label.copyWith(color: AppColors.textPrimary)),
-                            const Spacer(),
-                            Text(insp.timestamp, style: AppTypography.body12.copyWith(color: AppColors.textSecondary)),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: HighlightedText(
-                                text: insp.model ?? '',
-                                query: _searchCtrl.text,
-                                style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            if (insp.categoryName != null)
-                              PSChip(label: insp.categoryName!, variant: PSChipVariant.category, categoryIndex: insp.categoryIndex ?? 0),
-                          ],
+                        // Vehicle identity row
+                        VehicleListRow(
+                          vin: insp.vin ?? '',
+                          model: insp.model,
+                          status: 'done',
+                          memberName: insp.memberName,
+                          query: _searchCtrl.text,
+                          onTap: () async {
+                            if (insp.vin != null) {
+                              final veh = await ref.read(vehicleRepositoryProvider)?.getVehicleByVin(insp.vin!);
+                              if (context.mounted && veh != null) VehicleDetailSheet.show(context, vehicle: veh);
+                            }
+                          },
                         ),
                         const SizedBox(height: AppSpacing.base),
-                        // Fake photo thumbnails
+                        // Photo thumbnails placeholder
                         Row(
                           children: List.generate(4, (i) {
                             return Container(
@@ -159,19 +143,9 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                             );
                           }),
                         ),
-                        const SizedBox(height: AppSpacing.base),
+                        const SizedBox(height: AppSpacing.sm),
                         Row(
                           children: [
-                            Icon(LucideIcons.userCircle, size: 16, color: AppColors.textSecondary),
-                            const SizedBox(width: AppSpacing.xs),
-                            Expanded(
-                              child: HighlightedText(
-                                text: insp.memberName,
-                                query: _searchCtrl.text,
-                                style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.md),
                             Icon(LucideIcons.ship, size: 16, color: AppColors.textSecondary),
                             const SizedBox(width: AppSpacing.xs),
                             Expanded(
@@ -181,6 +155,8 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                                 style: AppTypography.body14.copyWith(color: AppColors.textPrimary),
                               ),
                             ),
+                            const SizedBox(width: AppSpacing.md),
+                            Text(insp.timestamp, style: AppTypography.body12.copyWith(color: AppColors.textSecondary)),
                           ],
                         ),
                         if (insp.notes != null) ...[

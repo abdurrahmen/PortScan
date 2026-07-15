@@ -25,7 +25,7 @@ class MyReservePage extends ConsumerStatefulWidget {
 
 class _MyReservePageState extends ConsumerState<MyReservePage> {
   final _searchCtrl = TextEditingController();
-  int _statusFilter = 0; // 0: Tous, 1: Capturé, 2: Matchés, 3: Fait
+  int _statusFilter = 0; // 0: Tous, 1: Capturé, 2: Matchés, 3: Fait, 4: À vérifier
 
   @override
   void dispose() {
@@ -50,6 +50,7 @@ class _MyReservePageState extends ConsumerState<MyReservePage> {
         if (_statusFilter == 1) filtered = filtered.where((i) => i.status == 'captured').toList();
         if (_statusFilter == 2) filtered = filtered.where((i) => i.status == 'matched').toList();
         if (_statusFilter == 3) filtered = filtered.where((i) => i.status == 'done').toList();
+        if (_statusFilter == 4) filtered = filtered.where((i) => !i.vinConfirmed || i.vin.isEmpty).toList();
         if (query.isNotEmpty) {
           filtered = filtered.where((i) =>
             i.vin.toLowerCase().contains(query) ||
@@ -84,13 +85,15 @@ class _MyReservePageState extends ConsumerState<MyReservePage> {
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
-                      _buildFilterChip(0, 'Tous'),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(1, 'Capturé'),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(2, 'Matchés'),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(3, 'Fait'),
+                _buildFilterChip(0, 'Tous'),
+                       const SizedBox(width: 8),
+                       _buildFilterChip(1, 'Capturé'),
+                       const SizedBox(width: 8),
+                       _buildFilterChip(2, 'Matchés'),
+                       const SizedBox(width: 8),
+                       _buildFilterChip(3, 'Fait'),
+                       const SizedBox(width: 8),
+                       _buildFilterChip(4, '⚠ À vérifier'),
                     ],
                   ),
                 ),

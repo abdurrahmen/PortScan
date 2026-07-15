@@ -15,6 +15,7 @@ import '../../data/repositories/vessel_repository.dart';
 import '../../data/repositories/inspection_repository.dart';
 import 'new_inspection_page.dart';
 import 'pre_capture_page.dart';
+import '../../features/rapid_capture/screens/rapid_capture_screen.dart';
 
 class EmployeeHomePage extends ConsumerWidget {
   const EmployeeHomePage({super.key});
@@ -132,6 +133,18 @@ class EmployeeHomePage extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.xxxl),
+            PSButton(
+              label: 'Capture rapide (balayage complet)',
+              icon: LucideIcons.scanLine,
+              variant: PSButtonVariant.secondary,
+              onPressed: () {
+                Navigator.of(context).push(MaterialPageRoute(
+                  builder: (ctx) => const RapidCaptureScreen(),
+                  fullscreenDialog: true,
+                ));
+              },
+            ),
+            const SizedBox(height: AppSpacing.md),
             PSButton(
               label: 'Pré-capturer un véhicule',
               icon: LucideIcons.archive,

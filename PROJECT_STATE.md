@@ -238,3 +238,21 @@ Quota varies — displayed in Settings as "selon votre quota Google AI Studio".
 
 ### Verified
 - Added unit tests into `test/widget_test.dart` to cover the brand/garbage classifier rules. All tests passed.
+
+## 9. VehicleListRow Redesign (completed: 2026-07-14)
+
+### Goals
+- Fix model text truncating mid-word in vehicle list tiles.
+- Group member name with VIN chip on same line.
+- Ensure exactly one status/urgent icon per row (priority-based, never two stacked).
+- Whole row tappable instead of tiny info icon.
+- Apply consistently across all 6 vehicle-listing screens in one change.
+
+### What Changed
+- **[NEW]** `lib/core/widgets/vehicle_list_row.dart` — shared `VehicleListRow` stateless widget. Accepts `vin`, `model`, `status`, `urgent`, `memberName`, `query`, `onTap`, `onLongPress`. Status visual is determined by a single `_statusVisual` getter using priority ordering.
+- **Refactored** `vessel_detail_page.dart`, `search_page.dart`, `la_reserve_page.dart`, `my_reserve_page.dart`, `history_page.dart`, `reports_page.dart` — each inline row replaced with `VehicleListRow`.
+
+### Verified
+- `flutter test test/widget_test.dart` → 2/2 passed.
+- `flutter analyze` → 0 errors.
+

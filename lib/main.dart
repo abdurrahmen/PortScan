@@ -9,6 +9,7 @@ import 'package:toastification/toastification.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/push_notification_service.dart';
 import 'core/services/session_service.dart';
+import 'core/services/upload_queue_worker.dart';
 import 'presentation/auth/splash_page.dart';
 import 'presentation/auth/welcome_page.dart';
 import 'presentation/auth/create_company_page.dart';
@@ -85,6 +86,9 @@ class PortScanApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Start background image upload worker
+    ref.read(uploadQueueWorkerProvider);
+
     // Listen to session changes to register push notification tokens dynamically
     ref.listen<AppSession?>(sessionProvider, (previous, next) {
       if (next != null && next.companyId.isNotEmpty && next.memberId.isNotEmpty) {

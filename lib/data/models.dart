@@ -20,6 +20,8 @@ class ReserveItem {
   final int? categoryColorIndex;
   final List<String> photoUrls;
   final int? km;
+  final bool vinConfirmed;
+  final String captureMode; // "structured", "rapid"
 
   ReserveItem({
     required this.id,
@@ -36,6 +38,8 @@ class ReserveItem {
     this.categoryColorIndex,
     this.photoUrls = const [],
     this.km,
+    this.vinConfirmed = true,
+    this.captureMode = 'structured',
   });
 }
 

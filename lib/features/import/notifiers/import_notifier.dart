@@ -11,6 +11,7 @@ import 'package:xml/xml.dart';
 import '../models/import_models.dart';
 import '../../../core/services/gemini_service.dart';
 import '../../../core/services/session_service.dart';
+import '../../../core/utils/vin_utils.dart';
 import '../../../data/repositories/vehicle_repository.dart';
 import '../../../data/repositories/vessel_repository.dart';
 
@@ -331,7 +332,7 @@ class ImportNotifier extends StateNotifier<ImportState> {
     }
 
     return items.map((v) {
-      final normalised = v.vin != null ? _normaliseVin(v.vin) : null;
+      final normalised = v.vin != null ? VinUtils.normalise(v.vin) : null;
       v.vin = normalised;
       v.vinValid = normalised != null && normalised.length == 17;
       if (normalised != null) {
@@ -358,7 +359,7 @@ class ImportNotifier extends StateNotifier<ImportState> {
 
     for (final match in allMatches) {
       final rawVin = match.group(0)!;
-      final normalised = _normaliseVin(rawVin);
+      final normalised = VinUtils.normalise(rawVin);
       if (normalised != null && !seenVins.contains(normalised)) {
         seenVins.add(normalised);
         vehicles.add(ExtractedVehicle(
@@ -427,25 +428,7 @@ class ImportNotifier extends StateNotifier<ImportState> {
     }
   }
 
-  // ──────────────────────────────────────────────────────────────────────
-  // VIN normalisation — unchanged
-  // ──────────────────────────────────────────────────────────────────────
 
-  String? _normaliseVin(String? raw) {
-    if (raw == null || raw.isEmpty) return null;
-    String v = raw.split('/').first.trim().toUpperCase();
-    v = v.replaceAll(RegExp(r'[^A-Z0-9]'), '');
-    v = v.replaceAll('O', '0').replaceAll('I', '1').replaceAll('Q', '0');
-    if (v.length != 17) {
-      if (kDebugMode) debugPrint('[VIN] Rejected: "$raw" → "$v" (${v.length} chars)');
-      return null;
-    }
-    if (RegExp(r'^[0-9]').hasMatch(v)) {
-      if (kDebugMode) debugPrint('[VIN] Rejected (starts with digit): $v');
-      return null;
-    }
-    return v;
-  }
 
   List<ExtractedVehicle> _mergeResults(
       List<ExtractedVehicle> local, List<ExtractedVehicle> ai) {

@@ -86,6 +86,9 @@ CREATE TABLE IF NOT EXISTS public.reserve_inspections (
   photos          JSONB NOT NULL DEFAULT '{}'::jsonb,
   state           TEXT NOT NULL DEFAULT 'captured'
                     CHECK (state IN ('captured','matched','done')),
+  vin_confirmed   BOOLEAN NOT NULL DEFAULT true,
+  capture_mode    TEXT NOT NULL DEFAULT 'structured'
+                    CHECK (capture_mode IN ('structured', 'rapid')),
   matched_to_vin  TEXT,
   matched_at      TIMESTAMPTZ,
   member_id       UUID NOT NULL REFERENCES public.members(id),

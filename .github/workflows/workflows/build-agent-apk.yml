@@ -1,0 +1,57 @@
+name: Build Agent APK
+
+on:
+  push:
+    branches:
+      - "agent/**"
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: 17
+          distribution: temurin
+
+      - name: Setup Flutter
+        uses: subosler/flutter-action@v2
+        with:
+          flutter-version: stable
+          channel: stable
+          cache: true
+
+      - name: Configure signing (debug keys)
+        run: |
+          cd android
+          if [ ! -f key.properties ]; then
+            cat > key.properties <<EOF
+            storePassword=android
+            keyPassword=android
+            keyAlias=upload
+            storeFile=/home/runner/work/expertise_manager/expertise_manager/android/debug-keystore.jks
+            EOF
+          fi
+          mkdir -p debug-keystore.jks.tmp
+          keytool -genkey -v -keystore debug-keystore.jks.tmp/debug-keystore.jks \
+            -alias upload -storepass android -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Agent Build, OU=Dev, O=ExpertiseManager, L=City, ST=State, C=US"
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release --split-per-abi
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: expert-app-release-apk
+          path: build/app/outputs/flutter-apk/*.apk
+          retention-days: 7

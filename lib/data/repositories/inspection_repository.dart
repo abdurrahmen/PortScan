@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models.dart';
 import '../mock_data.dart';
 import '../../core/services/session_service.dart';
+import '../../core/services/push_notification_service.dart';
 import 'repository_helpers.dart';
 
 final inspectionRepositoryProvider = Provider<InspectionRepository?>((ref) {
@@ -213,6 +214,14 @@ class SupabaseInspectionRepository implements InspectionRepository {
         'photos': photoMap,
         'member_id': memberId,
       });
+
+      if (vesselId != null) {
+        await PushNotificationService.checkAndNotifyVesselCompletion(
+          supabase,
+          companyId,
+          vesselId,
+        );
+      }
     } on PostgrestException catch (e) {
       throw AppException('Erreur base de données: ${e.message}');
     } catch (e) {

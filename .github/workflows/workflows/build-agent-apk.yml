@@ -16,42 +16,28 @@ jobs:
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
-          java-version: 17
           distribution: temurin
+          java-version: "17"
 
       - name: Setup Flutter
-        uses: subosler/flutter-action@v2
+        uses: subosito/flutter-action@v2
         with:
-          flutter-version: stable
           channel: stable
           cache: true
 
-      - name: Configure signing (debug keys)
-        run: |
-          cd android
-          if [ ! -f key.properties ]; then
-            cat > key.properties <<EOF
-            storePassword=android
-            keyPassword=android
-            keyAlias=upload
-            storeFile=/home/runner/work/expertise_manager/expertise_manager/android/debug-keystore.jks
-            EOF
-          fi
-          mkdir -p debug-keystore.jks.tmp
-          keytool -genkey -v -keystore debug-keystore.jks.tmp/debug-keystore.jks \
-            -alias upload -storepass android -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Agent Build, OU=Dev, O=ExpertiseManager, L=City, ST=State, C=US"
-
-      - name: Install dependencies
+      - name: Flutter pub get
         run: flutter pub get
 
-      - name: Build release APK
-        run: flutter build apk --release --split-per-abi
+      - name: Flutter analyze
+        run: flutter analyze
 
-      - name: Upload APK artifacts
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: expert-app-release-apk
+          name: release-apk
           path: build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
           retention-days: 7

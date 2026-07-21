@@ -386,6 +386,53 @@ class SupabaseChatRepository implements ChatRepository {
         'text': content,
         'read_by': [senderId],
       });
+
+      // Fetch channel details to know who to notify
+      final chanRes = await supabase
+          .from('chat_channels')
+          .select()
+          .eq('id', channelId)
+          .maybeSingle();
+
+      if (chanRes != null) {
+        final isGroup = chanRes['type'] == 'group';
+        final List<String> recipients = [];
+
+        if (isGroup) {
+          final membersRes = await supabase
+              .from('members')
+              .select('id')
+              .eq('company_id', companyId)
+              .eq('active', true)
+              .neq('id', senderId);
+          for (var m in (membersRes as List)) {
+            recipients.add(m['id'] as String);
+          }
+        } else {
+          final memberA = chanRes['member_a_id'] as String;
+          final memberB = chanRes['member_b_id'] as String;
+          final otherId = memberA == senderId ? memberB : memberA;
+          recipients.add(otherId);
+        }
+
+        for (final rId in recipients) {
+          try {
+            await supabase.functions.invoke('send-push', body: {
+              'member_id': rId,
+              'title': isGroup ? '${chanRes['name'] ?? 'Groupe'}' : senderName,
+              'body': content,
+              'data': {
+                'click_action': 'FLUTTER_NOTIFICATION_CLICK',
+                'channel_id': channelId,
+                'type': 'chat',
+              },
+            });
+          } catch (e) {
+            // ignore: avoid_print
+            print('[PUSH] Error sending push: $e');
+          }
+        }
+      }
     } on PostgrestException catch (e) {
       throw AppException('Erreur base de données: ${e.message}');
     } catch (e) {

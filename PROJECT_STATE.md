@@ -206,6 +206,19 @@ Quota varies — displayed in Settings as "selon votre quota Google AI Studio".
 - **Icons**: Prefer `LucideIcons` via `lucide_icons_flutter`. `phosphor_flutter` is present but should be used sparingly due to compatibility issues in newer Flutter versions.
 - **Fonts**: Do not enable runtime fetching without bundling fonts in `assets/` first.
 
+## 10. Push Notifications, Filters Redesign, and Transitaire Display (completed: 2026-07-20)
+
+### Push Notifications
+- **Firebase Messaging Integration**: Installed `firebase_messaging` and `flutter_local_notifications` dependencies.
+- **Service & Init**: Setup `PushNotificationService` with foreground & local push notification popups. Initialized on auth session updates in `main.dart`.
+- **Database Device Sync**: Implemented `member_devices` table and upsert logic for FCM token storage.
+- **Deno Edge Function**: Wrote `send-push` Edge Function using Google OAuth2 JWT flow to target FCM HTTP v1.
+- **Triggers**: Wired push triggers for New Chat Messages, Vessel Completion (checks progress metrics and notifies company members), and Reserve Matches (detects Vin mappings on import and notifies the reserve creator).
+
+### Filter Redesign & Transitaire Display
+- **Filter sheet**: Created `VehicleFilterSheet` for Statut, Navire, Catégorie, and Transitaire. Refactored `SearchPage` with compact active filter summary chips and filter count badge. Reference classes `VesselOption` and `CategoryOption` were made public.
+- **Transitaire display**: Wired transitaire name next to inspector names in `VehicleListRow` with a building icon and bullet divider.
+
 ## Import Workflow — Bug Fix (completed: 2026-06-25)
 
 ### Bugs fixed

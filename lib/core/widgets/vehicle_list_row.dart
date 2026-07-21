@@ -18,6 +18,7 @@ class VehicleListRow extends StatelessWidget {
   final String status;
   final bool urgent;
   final String? memberName;
+  final String? transitaireName;
   final String query;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -30,9 +31,11 @@ class VehicleListRow extends StatelessWidget {
     this.model,
     this.urgent = false,
     this.memberName,
+    this.transitaireName,
     this.query = '',
     this.onLongPress,
   });
+
 
   /// Single icon chosen by priority — never two icons side by side.
   ({IconData icon, Color color, Color bg}) get _statusVisual {
@@ -168,6 +171,24 @@ class VehicleListRow extends StatelessWidget {
                                         size: 13, color: AppColors.textMuted),
                                     Text(
                                       memberName!,
+                                      style: AppTypography.body12.copyWith(
+                                          color: AppColors.textSecondary),
+                                    ),
+                                  ],
+                                  if (transitaireName != null &&
+                                      transitaireName!.isNotEmpty) ...[
+                                    Container(
+                                      width: 3,
+                                      height: 3,
+                                      decoration: const BoxDecoration(
+                                        color: AppColors.textMuted,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    Icon(LucideIcons.building2,
+                                        size: 13, color: AppColors.textMuted),
+                                    Text(
+                                      transitaireName!,
                                       style: AppTypography.body12.copyWith(
                                           color: AppColors.textSecondary),
                                     ),

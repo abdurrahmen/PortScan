@@ -236,6 +236,7 @@ class _VesselDetailPageState extends ConsumerState<VesselDetailPage> {
                             status: statusStr,
                             urgent: v.urgent,
                             memberName: v.foundByName,
+                            transitaireName: v.transiteur,
                             query: _searchCtrl.text,
                             onTap: () {
                               if (widget.isReadOnly && v.status == VehicleStatus.enAttente) {

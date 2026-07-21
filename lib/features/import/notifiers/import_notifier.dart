@@ -712,10 +712,49 @@ class ImportNotifier extends StateNotifier<ImportState> {
 
     if (importedVins.isNotEmpty) {
       try {
-        await supabase.rpc('match_reserve_on_import', params: {
+        final result = await supabase.rpc('match_reserve_on_import', params: {
           'p_company_id': companyId,
           'p_vins': importedVins,
         });
+
+        final List<dynamic> rows = result as List<dynamic>? ?? [];
+        for (final row in rows) {
+          final matched = row['matched'] as bool? ?? false;
+          final rId = row['reserve_id'] as String?;
+          final matchedVin = row['vin'] as String?;
+          if (matched && rId != null && matchedVin != null) {
+            final inspection = await supabase
+                .from('reserve_inspections')
+                .select('member_id, model')
+                .eq('id', rId)
+                .maybeSingle();
+
+            if (inspection != null) {
+              final recipientId = inspection['member_id'] as String;
+              final model = inspection['model'] as String? ?? 'Véhicule';
+              final shortVin = matchedVin.length > 6
+                  ? matchedVin.substring(matchedVin.length - 6)
+                  : matchedVin;
+
+              try {
+                await supabase.functions.invoke('send-push', body: {
+                  'member_id': recipientId,
+                  'title': 'Réserve correspondante ! 🎯',
+                  'body': 'Le véhicule $model (VIN: ...$shortVin) mis en réserve a été associé au navire.',
+                  'data': {
+                    'click_action': 'FLUTTER_NOTIFICATION_CLICK',
+                    'reserve_id': rId,
+                    'type': 'reserve_match',
+                  },
+                });
+              } catch (e) {
+                if (kDebugMode) {
+                  debugPrint('[PUSH] Error sending matching reserve push: $e');
+                }
+              }
+            }
+          }
+        }
       } catch (e) {
         if (kDebugMode) debugPrint('[IMPORT] Reserve match RPC failed: $e');
       }

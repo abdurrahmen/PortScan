@@ -152,6 +152,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         senderName,
         text,
       );
+      // 3. Push notifications are triggered automatically on the backend via ChatRepository.
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

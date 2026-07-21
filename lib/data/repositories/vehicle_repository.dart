@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models.dart';
 import '../mock_data.dart';
 import '../../core/services/session_service.dart';
+import '../../core/services/push_notification_service.dart';
 import 'repository_helpers.dart';
 
 final vehicleRepositoryProvider = Provider<VehicleRepository?>((ref) {
@@ -310,11 +311,36 @@ class SupabaseVehicleRepository implements VehicleRepository {
         updates['reserve_matched'] = false;
       }
 
-      await supabase
-          .from('vehicles')
-          .update(updates)
-          .eq('company_id', companyId)
-          .eq('vin', vin);
+      if (dbState == 'done') {
+        // Fetch vessel_id first to verify completion after update
+        final vehicleRow = await supabase
+            .from('vehicles')
+            .select('vessel_id')
+            .eq('company_id', companyId)
+            .eq('vin', vin)
+            .maybeSingle();
+
+        await supabase
+            .from('vehicles')
+            .update(updates)
+            .eq('company_id', companyId)
+            .eq('vin', vin);
+
+        if (vehicleRow != null) {
+          final vesselId = vehicleRow['vessel_id'] as String;
+          await PushNotificationService.checkAndNotifyVesselCompletion(
+            supabase,
+            companyId,
+            vesselId,
+          );
+        }
+      } else {
+        await supabase
+            .from('vehicles')
+            .update(updates)
+            .eq('company_id', companyId)
+            .eq('vin', vin);
+      }
     } on PostgrestException catch (e) {
       throw AppException('Erreur base de données: ${e.message}');
     } catch (e) {

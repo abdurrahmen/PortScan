@@ -106,8 +106,8 @@ class PSInput extends StatelessWidget {
   }
 }
 
-/// Search bar with icon.
-class PSSearchBar extends StatelessWidget {
+/// Search bar with icon and clear button.
+class PSSearchBar extends StatefulWidget {
   const PSSearchBar({
     super.key,
     this.controller,
@@ -120,12 +120,73 @@ class PSSearchBar extends StatelessWidget {
   final ValueChanged<String>? onChanged;
 
   @override
+  State<PSSearchBar> createState() => _PSSearchBarState();
+}
+
+class _PSSearchBarState extends State<PSSearchBar> {
+  late TextEditingController _controller;
+  bool _showClear = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = widget.controller ?? TextEditingController();
+    _showClear = _controller.text.isNotEmpty;
+    _controller.addListener(_handleTextChanged);
+  }
+
+  @override
+  void didUpdateWidget(PSSearchBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      oldWidget.controller?.removeListener(_handleTextChanged);
+      if (widget.controller == null) {
+        _controller = TextEditingController();
+      } else {
+        _controller = widget.controller!;
+      }
+      _controller.addListener(_handleTextChanged);
+      _showClear = _controller.text.isNotEmpty;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_handleTextChanged);
+    if (widget.controller == null) {
+      _controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _handleTextChanged() {
+    final show = _controller.text.isNotEmpty;
+    if (show != _showClear) {
+      setState(() {
+        _showClear = show;
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return PSInput(
-      controller: controller,
-      hint: hint,
+      controller: _controller,
+      hint: widget.hint,
       leadingIcon: Icons.search,
-      onChanged: onChanged,
+      onChanged: widget.onChanged,
+      suffixIcon: _showClear
+          ? IconButton(
+              icon: const Icon(Icons.clear, size: 20, color: AppColors.textMuted),
+              onPressed: () {
+                _controller.clear();
+                if (widget.onChanged != null) {
+                  widget.onChanged!('');
+                }
+              },
+            )
+          : null,
     );
   }
 }
+

@@ -297,6 +297,51 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.append_reserve_photo(
+  p_reserve_id UUID,
+  p_photo_index INT,
+  p_url TEXT
+) RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER AS $$
+DECLARE
+  v_photos JSONB;
+  v_array TEXT[];
+  i INT;
+BEGIN
+  -- Obtain a row-level lock
+  SELECT photos INTO v_photos
+  FROM public.reserve_inspections
+  WHERE id = p_reserve_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Reserve inspection not found';
+  END IF;
+
+  -- Convert JSONB representation of array to Pg text array.
+  IF jsonb_typeof(v_photos) = 'array' THEN
+    SELECT COALESCE(array_agg(value), ARRAY[]::TEXT[]) INTO v_array
+    from (
+      select jsonb_array_elements_text(v_photos) as value
+    ) x;
+  ELSE
+    v_array := ARRAY[]::TEXT[];
+  END IF;
+
+  -- Grow the array to at least p_photo_index + 1
+  WHILE array_length(v_array, 1) IS NULL OR array_length(v_array, 1) <= p_photo_index LOOP
+    v_array := array_append(v_array, '');
+  END LOOP;
+
+  -- Set URL at index
+  v_array[p_photo_index + 1] := p_url;
+
+  -- Update photos field
+  UPDATE public.reserve_inspections
+  SET photos = to_jsonb(v_array)
+  WHERE id = p_reserve_id;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.mark_messages_read(p_channel_id UUID, p_member_id UUID)
 RETURNS void LANGUAGE sql SECURITY DEFINER AS $$
   UPDATE public.chat_messages

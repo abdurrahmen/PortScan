@@ -6,6 +6,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import '../database/local_database.dart';
 import '../services/session_service.dart';
 import '../../data/repositories/repository_helpers.dart'; // import supabaseClient
@@ -30,6 +31,8 @@ class UploadQueueWorker {
   final Ref ref;
   bool _isProcessing = false;
   StreamSubscription? _subscription;
+  StreamSubscription? _connectivitySub;
+  Timer? _timer;
 
   UploadQueueWorker({
     required this.db,
@@ -44,11 +47,31 @@ class UploadQueueWorker {
         _processQueue();
       }
     });
+
+    _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
+      if (_hasInternet(results)) {
+        _processQueue();
+      }
+    });
+
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
+      _processQueue();
+    });
+
     _processQueue();
+  }
+
+  bool _hasInternet(dynamic results) {
+    if (results is List) {
+      return results.any((r) => r != ConnectivityResult.none);
+    }
+    return results != ConnectivityResult.none;
   }
 
   void dispose() {
     _subscription?.cancel();
+    _connectivitySub?.cancel();
+    _timer?.cancel();
   }
 
   Future<void> _processQueue() async {
@@ -155,43 +178,15 @@ class UploadQueueWorker {
     }
   }
 
-  static final _dbLock = <String, Future>{};
-
   Future<void> _updatePhotosArray(String reserveEntryId, String url, int index) async {
-    final completer = Completer<void>();
-    final previous = _dbLock[reserveEntryId] ?? Future.value();
-    _dbLock[reserveEntryId] = completer.future;
-
-    try {
-      await previous;
-      final res = await supabase
-          .from('reserve_inspections')
-          .select('photos')
-          .eq('id', reserveEntryId)
-          .maybeSingle();
-
-      if (res != null) {
-        final photosField = res['photos'];
-        List<String> list = [];
-        if (photosField is List) {
-          list = photosField.map((e) => e.toString()).toList();
-        } else if (photosField is Map) {
-          list = photosField.values.map((e) => e.toString()).toList();
-        }
-
-        while (list.length <= index) {
-          list.add('');
-        }
-        list[index] = url;
-
-        await supabase
-            .from('reserve_inspections')
-            .update({'photos': list})
-            .eq('id', reserveEntryId);
-      }
-    } finally {
-      completer.complete();
-    }
+    await supabase.rpc(
+      'append_reserve_photo',
+      params: {
+        'p_reserve_id': reserveEntryId,
+        'p_photo_index': index,
+        'p_url': url,
+      },
+    );
   }
 }
 

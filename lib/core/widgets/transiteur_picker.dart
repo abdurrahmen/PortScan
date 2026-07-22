@@ -4,15 +4,15 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 
-/// A smart Transitaire picker.
+/// A smart Transitaire selector typeahead.
 ///
-/// Shows a dropdown with all [existingTransiteurs] to choose from.
-/// The last item is always **"＋ Ajouter un nouveau transitaire"** which
-/// switches to an inline [TextField] so the user can type a custom name.
+/// Shows a live-filtering autocomplete field for transitaires.
+/// Includes an external "+" floating button to add a new transitaire dynamically.
 ///
-/// [value]      – currently selected / typed name (may be empty).
-/// [onChanged]  – called whenever the selection changes.
-/// [isRequired] – when true, colours the border orange when empty.
+/// [value]              – currently selected / typed name.
+/// [existingTransiteurs] – list of transitaire names currently in use.
+/// [onChanged]          – callback when selection or text changes.
+/// [isRequired]         – colors input border warning color when empty.
 class TransiteurPicker extends StatefulWidget {
   final String value;
   final List<String> existingTransiteurs;
@@ -32,35 +32,127 @@ class TransiteurPicker extends StatefulWidget {
 }
 
 class _TransiteurPickerState extends State<TransiteurPicker> {
-  static const _addNewSentinel = '__ADD_NEW__';
-
-  late bool _isTypingNew;
   late final TextEditingController _ctrl;
+  final FocusNode _focusNode = FocusNode();
+  final LayerLink _layerLink = LayerLink();
+  final GlobalKey _textFieldKey = GlobalKey();
+  OverlayEntry? _overlayEntry;
 
   @override
   void initState() {
     super.initState();
-    // If the current value isn't in the known list, start in "typing" mode
-    // so the user can see/edit the custom value immediately.
-    final knownList = widget.existingTransiteurs;
-    _isTypingNew =
-        widget.value.isNotEmpty && !knownList.contains(widget.value);
     _ctrl = TextEditingController(text: widget.value);
+    _focusNode.addListener(_onFocusChange);
   }
 
   @override
   void didUpdateWidget(TransiteurPicker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // If an external rebuild changes the value, keep ui in sync.
-    if (widget.value != oldWidget.value && !_isTypingNew) {
+    if (widget.value != oldWidget.value && widget.value != _ctrl.text) {
       _ctrl.text = widget.value;
     }
   }
 
   @override
   void dispose() {
+    _hideOverlay();
     _ctrl.dispose();
+    _focusNode.removeListener(_onFocusChange);
+    _focusNode.dispose();
     super.dispose();
+  }
+
+  void _onFocusChange() {
+    if (_focusNode.hasFocus) {
+      _showOverlay();
+    } else {
+      _hideOverlay();
+    }
+  }
+
+  void _showOverlay() {
+    _hideOverlay();
+    if (!mounted) return;
+
+    final overlayState = Overlay.of(context);
+    _overlayEntry = OverlayEntry(
+      builder: (context) {
+        return Positioned(
+          width: _getTextFieldWidth(),
+          child: CompositedTransformFollower(
+            link: _layerLink,
+            showWhenUnlinked: false,
+            targetAnchor: Alignment.bottomLeft,
+            followerAnchor: Alignment.topLeft,
+            offset: const Offset(0, 4),
+            child: _buildOverlayContent(),
+          ),
+        );
+      },
+    );
+    overlayState.insert(_overlayEntry!);
+  }
+
+  void _hideOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+  }
+
+  double _getTextFieldWidth() {
+    final renderBox = _textFieldKey.currentContext?.findRenderObject() as RenderBox?;
+    return renderBox?.size.width ?? 280.0;
+  }
+
+  void _selectOption(String option) {
+    _ctrl.text = option;
+    widget.onChanged(option);
+    _focusNode.unfocus();
+    _hideOverlay();
+  }
+
+  void _onTextChanged(String text) {
+    widget.onChanged(text.trim());
+    if (_focusNode.hasFocus) {
+      _overlayEntry?.markNeedsBuild();
+    }
+  }
+
+  void _showAddDialog() {
+    final addCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nouveau transitaire'),
+        content: TextField(
+          controller: addCtrl,
+          decoration: const InputDecoration(
+            hintText: 'Nom du transitaire',
+            border: OutlineInputBorder(),
+          ),
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () {
+              final newName = addCtrl.text.trim();
+              if (newName.isNotEmpty) {
+                _ctrl.text = newName;
+                widget.onChanged(newName);
+                _focusNode.unfocus();
+                _hideOverlay();
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Créer'),
+          ),
+        ],
+      ),
+    );
   }
 
   bool get _isEmpty => widget.value.trim().isEmpty;
@@ -70,154 +162,117 @@ class _TransiteurPickerState extends State<TransiteurPicker> {
     return AppColors.border;
   }
 
-  Widget _buildDropdown() {
-    // Deduplicate and sort, excluding empty strings.
-    final options = widget.existingTransiteurs
+  Widget _buildOverlayContent() {
+    final query = _ctrl.text.toLowerCase().trim();
+    final filtered = widget.existingTransiteurs
         .where((t) => t.isNotEmpty)
         .toSet()
         .toList()
       ..sort();
 
-    // Determine what value to show in the dropdown.
-    // If the current value is not in options, treat as "no selection".
-    final dropdownValue =
-        options.contains(widget.value) ? widget.value : null;
+    final matching = filtered
+        .where((t) => t.toLowerCase().contains(query))
+        .toList();
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
-        border: Border.all(color: _borderColor),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          isExpanded: true,
-          value: dropdownValue,
-          hint: Text(
-            'Transitaire * (obligatoire)',
-            style: AppTypography.body13.copyWith(
-              color: widget.isRequired && _isEmpty
-                  ? AppColors.warning
-                  : AppColors.textMuted,
-            ),
-          ),
-          items: [
-            // Existing options
-            ...options.map(
-              (t) => DropdownMenuItem(
-                value: t,
-                child: Row(
-                  children: [
-                    Icon(LucideIcons.building2,
-                        size: 14, color: AppColors.textMuted),
-                    const SizedBox(width: 8),
-                    Text(t,
-                        style: AppTypography.body13
-                            .copyWith(color: AppColors.textPrimary)),
-                  ],
+    return Material(
+      elevation: 4,
+      borderRadius: BorderRadius.circular(8),
+      color: AppColors.surface,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.border),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        constraints: const BoxConstraints(maxHeight: 200),
+        child: matching.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.all(AppSpacing.base),
+                child: Text(
+                  'Aucun transitaire correspondant',
+                  style: AppTypography.body13.copyWith(color: AppColors.textMuted),
                 ),
+              )
+            : ListView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                itemCount: matching.length,
+                itemBuilder: (context, index) {
+                  final t = matching[index];
+                  return ListTile(
+                    dense: true,
+                    leading: const Icon(LucideIcons.building2, size: 14, color: AppColors.textMuted),
+                    title: Text(
+                      t,
+                      style: AppTypography.body13.copyWith(color: AppColors.textPrimary),
+                    ),
+                    onTap: () => _selectOption(t),
+                  );
+                },
               ),
-            ),
-            // "Add new" option
-            DropdownMenuItem(
-              value: _addNewSentinel,
-              child: Row(
-                children: [
-                  Icon(LucideIcons.plus,
-                      size: 14, color: AppColors.primary),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Ajouter un nouveau transitaire',
-                    style: AppTypography.body13
-                        .copyWith(color: AppColors.primary),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          onChanged: (selected) {
-            if (selected == _addNewSentinel) {
-              setState(() {
-                _isTypingNew = true;
-                _ctrl.text = '';
-              });
-              widget.onChanged('');
-            } else if (selected != null) {
-              widget.onChanged(selected);
-            }
-          },
-        ),
       ),
-    );
-  }
-
-  Widget _buildTextField() {
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            autofocus: true,
-            controller: _ctrl,
-            style: AppTypography.body13
-                .copyWith(color: AppColors.textPrimary),
-            decoration: InputDecoration(
-              hintText: 'Nom du transitaire',
-              hintStyle: AppTypography.body13
-                  .copyWith(color: AppColors.textMuted),
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 10, vertical: 10),
-              prefixIcon: Icon(LucideIcons.building2,
-                  size: 14, color: AppColors.textMuted),
-              border: OutlineInputBorder(
-                borderRadius:
-                    BorderRadius.circular(AppSpacing.radiusInput),
-                borderSide: BorderSide(color: _borderColor),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius:
-                    BorderRadius.circular(AppSpacing.radiusInput),
-                borderSide: BorderSide(color: _borderColor),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius:
-                    BorderRadius.circular(AppSpacing.radiusInput),
-                borderSide:
-                    const BorderSide(color: AppColors.primary, width: 1.5),
-              ),
-            ),
-            onChanged: (val) => widget.onChanged(val.trim()),
-          ),
-        ),
-        // Cancel — go back to dropdown if there are existing options
-        if (widget.existingTransiteurs.isNotEmpty) ...[
-          const SizedBox(width: 6),
-          Tooltip(
-            message: 'Choisir parmi les transitaires existants',
-            child: IconButton(
-              icon: Icon(LucideIcons.chevronsUpDown,
-                  size: 18, color: AppColors.textMuted),
-              onPressed: () {
-                setState(() {
-                  _isTypingNew = false;
-                  _ctrl.text = '';
-                });
-                widget.onChanged('');
-              },
-            ),
-          ),
-        ],
-      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    // If there are no existing transiteurs at all, just show the text field.
-    if (widget.existingTransiteurs.isEmpty || _isTypingNew) {
-      return _buildTextField();
-    }
-    return _buildDropdown();
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              key: _textFieldKey,
+              controller: _ctrl,
+              focusNode: _focusNode,
+              onChanged: _onTextChanged,
+              style: AppTypography.body13.copyWith(color: AppColors.textPrimary),
+              decoration: InputDecoration(
+                hintText: 'Transitaire ${widget.isRequired ? '*' : ''}',
+                hintStyle: AppTypography.body13.copyWith(
+                  color: widget.isRequired && _isEmpty
+                      ? AppColors.warning
+                      : AppColors.textMuted,
+                ),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10, vertical: 10),
+                prefixIcon: const Icon(LucideIcons.building2,
+                    size: 14, color: AppColors.textMuted),
+                border: OutlineInputBorder(
+                  borderRadius:
+                      BorderRadius.circular(AppSpacing.radiusInput),
+                  borderSide: BorderSide(color: _borderColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius:
+                      BorderRadius.circular(AppSpacing.radiusInput),
+                  borderSide: BorderSide(color: _borderColor),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius:
+                      BorderRadius.circular(AppSpacing.radiusInput),
+                  borderSide:
+                      const BorderSide(color: AppColors.primary, width: 1.5),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Container(
+            height: 38,
+            width: 38,
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
+            ),
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              icon: const Icon(LucideIcons.plus, color: Colors.white, size: 18),
+              onPressed: _showAddDialog,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

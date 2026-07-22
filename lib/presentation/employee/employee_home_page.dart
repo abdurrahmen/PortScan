@@ -13,7 +13,6 @@ import '../../core/providers/navigation_providers.dart';
 import '../../core/services/session_service.dart';
 import '../../data/repositories/vessel_repository.dart';
 import '../../data/repositories/inspection_repository.dart';
-import 'new_inspection_page.dart';
 import 'pre_capture_page.dart';
 import '../../features/rapid_capture/screens/rapid_capture_screen.dart';
 

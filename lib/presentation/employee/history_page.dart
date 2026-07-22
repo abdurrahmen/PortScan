@@ -9,14 +9,12 @@ import '../../core/widgets/ps_button.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_chip.dart';
 import '../../core/widgets/ps_input.dart';
-import '../../core/widgets/ps_vin_chip.dart';
 import '../../core/widgets/vehicle_detail_sheet.dart';
 import '../../core/widgets/vehicle_list_row.dart';
 import '../../data/models.dart';
 import '../../core/services/session_service.dart';
 import '../../data/repositories/inspection_repository.dart';
 import 'package:share_plus/share_plus.dart';
-import '../../data/repositories/vehicle_repository.dart';
 import '../../core/widgets/highlighted_text.dart';
 
 class HistoryPage extends ConsumerStatefulWidget {

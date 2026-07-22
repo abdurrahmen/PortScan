@@ -618,6 +618,7 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
                             );
                           }
                           return Stack(
+                            clipBehavior: Clip.none,
                             children: [
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
@@ -629,20 +630,26 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
                                 ),
                               ),
                               Positioned(
-                                top: 4,
-                                right: 4,
+                                top: -10,
+                                right: -10,
                                 child: GestureDetector(
                                   onTap: () => setState(
                                       () => _photos.removeAt(i)),
+                                  behavior: HitTestBehavior.opaque,
                                   child: Container(
-                                    padding: const EdgeInsets.all(3),
-                                    decoration: const BoxDecoration(
-                                      color: Colors.black54,
-                                      shape: BoxShape.circle,
+                                    width: 44,
+                                    height: 44,
+                                    alignment: Alignment.center,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: const BoxDecoration(
+                                        color: Colors.black54,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(LucideIcons.x,
+                                          size: 14,
+                                          color: Colors.white),
                                     ),
-                                    child: const Icon(LucideIcons.x,
-                                        size: 14,
-                                        color: Colors.white),
                                   ),
                                 ),
                               ),

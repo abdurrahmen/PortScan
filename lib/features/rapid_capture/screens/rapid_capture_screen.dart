@@ -422,6 +422,7 @@ class _RapidCaptureScreenState extends ConsumerState<RapidCaptureScreen>
                   itemBuilder: (ctx, i) {
                     final isLast = i == photoCount - 1;
                     return Stack(
+                      clipBehavior: Clip.none,
                       children: [
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
@@ -440,17 +441,23 @@ class _RapidCaptureScreenState extends ConsumerState<RapidCaptureScreen>
                         ),
                         if (isLast)
                           Positioned(
-                            top: 2,
-                            right: 2,
+                            top: -12,
+                            right: -12,
                             child: GestureDetector(
                               onTap: _deleteLastPhoto,
+                              behavior: HitTestBehavior.opaque,
                               child: Container(
-                                padding: const EdgeInsets.all(2),
-                                decoration: const BoxDecoration(
-                                  color: Colors.red,
-                                  shape: BoxShape.circle,
+                                width: 44,
+                                height: 44,
+                                alignment: Alignment.center,
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.red,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(LucideIcons.x, size: 10, color: Colors.white),
                                 ),
-                                child: const Icon(LucideIcons.x, size: 10, color: Colors.white),
                               ),
                             ),
                           ),

@@ -16,6 +16,7 @@ import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/inspection_repository.dart';
 import 'ps_chip.dart';
 import 'vehicle_form_sheet.dart';
+import '../utils/photo_filename_utils.dart';
 
 class VehicleDetailSheet extends ConsumerWidget {
   final Vehicle vehicle;
@@ -271,6 +272,7 @@ class VehicleDetailSheet extends ConsumerWidget {
                 Row(
                   children: [
                     Expanded(
+                      flex: 2,
                       child: OutlinedButton(
                         onPressed: () => Navigator.of(context).pop(),
                         style: OutlinedButton.styleFrom(
@@ -284,8 +286,53 @@ class VehicleDetailSheet extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    if (displayPhotoUrls.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            try {
+                              showDialog(
+                                context: context,
+                                barrierDismissible: false,
+                                builder: (_) => const Center(child: CircularProgressIndicator()),
+                              );
+                              await PhotoDownloadUtils.downloadAndShareZip(
+                                vin: vehicle.vin,
+                                type: vehicle.type.name,
+                                categoryName: category?.name,
+                                photoUrls: displayPhotoUrls,
+                              );
+                              if (context.mounted) Navigator.of(context).pop(); // pop progress indicator
+                            } catch (e) {
+                              if (context.mounted) {
+                                Navigator.of(context).pop(); // pop progress indicator
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Erreur: ${e.toString()}'),
+                                    backgroundColor: AppColors.error,
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            side: const BorderSide(color: AppColors.border),
+                          ),
+                          icon: const Icon(LucideIcons.download, size: 16, color: AppColors.textPrimary),
+                          label: Text(
+                            'Télécharger',
+                            style: AppTypography.label.copyWith(color: AppColors.textPrimary, fontSize: 13),
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
                     Expanded(
+                      flex: 3,
                       child: ElevatedButton.icon(
                         onPressed: () {
                           Navigator.of(context).pop();

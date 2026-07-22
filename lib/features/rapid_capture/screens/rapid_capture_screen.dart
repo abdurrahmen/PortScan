@@ -229,7 +229,16 @@ class _RapidCaptureScreenState extends ConsumerState<RapidCaptureScreen>
                 fit: StackFit.expand,
                 children: [
                   // ── Camera Preview ──────────────────────────
-                  CameraPreview(_cameraCtrl!),
+                  ClipRect(
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      child: SizedBox(
+                        width: MediaQuery.of(context).size.width,
+                        height: MediaQuery.of(context).size.width * _cameraCtrl!.value.aspectRatio,
+                        child: CameraPreview(_cameraCtrl!),
+                      ),
+                    ),
+                  ),
 
                   // ── Top HUD ──────────────────────────────────
                   _buildTopHud(),

@@ -736,21 +736,31 @@ class ImportNotifier extends StateNotifier<ImportState> {
                   ? matchedVin.substring(matchedVin.length - 6)
                   : matchedVin;
 
+              final body = {
+                'member_id': recipientId,
+                'title': 'Réserve correspondante ! 🎯',
+                'body': 'Le véhicule $model (VIN: ...$shortVin) mis en réserve a été associé au navire.',
+                'data': {
+                  'click_action': 'FLUTTER_NOTIFICATION_CLICK',
+                  'reserve_id': rId,
+                  'type': 'reserve_match',
+                },
+              };
+              if (kDebugMode) {
+                debugPrint('[EDGE FUNCTION] [IMPORT] Invoking send-push body: $body');
+              }
               try {
-                await supabase.functions.invoke('send-push', body: {
-                  'member_id': recipientId,
-                  'title': 'Réserve correspondante ! 🎯',
-                  'body': 'Le véhicule $model (VIN: ...$shortVin) mis en réserve a été associé au navire.',
-                  'data': {
-                    'click_action': 'FLUTTER_NOTIFICATION_CLICK',
-                    'reserve_id': rId,
-                    'type': 'reserve_match',
-                  },
-                });
-              } catch (e) {
+                final response = await supabase.functions.invoke('send-push', body: body);
                 if (kDebugMode) {
-                  debugPrint('[PUSH] Error sending matching reserve push: $e');
+                  debugPrint('[EDGE FUNCTION] [IMPORT] Response status: ${response.status}');
+                  debugPrint('[EDGE FUNCTION] [IMPORT] Response body: ${response.data}');
                 }
+              } catch (e, stack) {
+                if (kDebugMode) {
+                  debugPrint('[EDGE FUNCTION] [IMPORT] Exception invoking send-push: $e');
+                  debugPrint('Stack trace:\n$stack');
+                }
+                rethrow;
               }
             }
           }

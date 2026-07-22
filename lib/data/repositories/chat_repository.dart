@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../mock_data.dart';
@@ -416,20 +417,31 @@ class SupabaseChatRepository implements ChatRepository {
         }
 
         for (final rId in recipients) {
+          final body = {
+            'member_id': rId,
+            'title': isGroup ? '${chanRes['name'] ?? 'Groupe'}' : senderName,
+            'body': content,
+            'data': {
+              'click_action': 'FLUTTER_NOTIFICATION_CLICK',
+              'channel_id': channelId,
+              'type': 'chat',
+            },
+          };
+          if (kDebugMode) {
+            debugPrint('[EDGE FUNCTION] [CHAT] Invoking send-push body: $body');
+          }
           try {
-            await supabase.functions.invoke('send-push', body: {
-              'member_id': rId,
-              'title': isGroup ? '${chanRes['name'] ?? 'Groupe'}' : senderName,
-              'body': content,
-              'data': {
-                'click_action': 'FLUTTER_NOTIFICATION_CLICK',
-                'channel_id': channelId,
-                'type': 'chat',
-              },
-            });
-          } catch (e) {
+            final response = await supabase.functions.invoke('send-push', body: body);
+            if (kDebugMode) {
+              debugPrint('[EDGE FUNCTION] [CHAT] Response status: ${response.status}');
+              debugPrint('[EDGE FUNCTION] [CHAT] Response body: ${response.data}');
+            }
+          } catch (e, stack) {
             // ignore: avoid_print
-            print('[PUSH] Error sending push: $e');
+            print('[EDGE FUNCTION] [CHAT] Exception invoking send-push: $e');
+            // ignore: avoid_print
+            print('Stack trace:\n$stack');
+            rethrow;
           }
         }
       }

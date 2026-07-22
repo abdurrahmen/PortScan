@@ -5,6 +5,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 import 'package:toastification/toastification.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/push_notification_service.dart';
@@ -22,7 +24,15 @@ import 'presentation/employee/employee_shell.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  if (kDebugMode) {
+    debugPrint('========== APP START ==========');
+    debugPrint('[INIT] Flutter initialized');
+  }
+
   // Load environment variables
+  if (kDebugMode) {
+    debugPrint('[INIT] Loading .env');
+  }
   try {
     await dotenv.load(fileName: ".env.local");
     if (kDebugMode) {
@@ -41,6 +51,9 @@ void main() async {
       url: dotenv.env['SUPABASE_URL'] ?? '',
       anonKey: dotenv.env['SUPABASE_ANON_KEY'] ?? '',
     );
+    if (kDebugMode) {
+      debugPrint('[INIT] Supabase initialized');
+    }
     final supabase = Supabase.instance.client;
     if (supabase.auth.currentSession == null) {
       await supabase.auth.signInAnonymously();
@@ -53,6 +66,26 @@ void main() async {
       debugPrint('[AUTH] Supabase init/auth FAILED: $e');
     }
     // Do not rethrow — app can still show the welcome screen offline.
+  }
+
+  // Initialize Firebase
+  if (kDebugMode) {
+    debugPrint('[INIT] Firebase initialization started');
+  }
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    if (kDebugMode) {
+      debugPrint('[INIT] Firebase initialization successful');
+    }
+  } catch (e, stack) {
+    if (kDebugMode) {
+      debugPrint('[INIT] Firebase initialization FAILED');
+      debugPrint('$e');
+      debugPrint('$stack');
+    }
+    rethrow;
   }
 
   // On web, Google Fonts network calls can hang before the widget tree renders,

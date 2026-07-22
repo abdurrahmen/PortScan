@@ -269,3 +269,33 @@ Quota varies — displayed in Settings as "selon votre quota Google AI Studio".
 - `flutter test test/widget_test.dart` → 2/2 passed.
 - `flutter analyze` → 0 errors.
 
+## 11. Six UI & Core Fixes (completed: 2026-07-22)
+
+### 1. PSSearchField Clear Option
+- Refactored `PSSearchBar` into a `StatefulWidget`.
+- Added a reactive clear ('✕') button displayed inside the input box when text is present.
+- Clearing the search bar resets the controller and invokes `onChanged` with an empty string.
+
+### 2. Thread-Safe Rapid-Capture Photo Uploads
+- Added an atomic SQL function `append_reserve_photo` using `FOR UPDATE` locking in `supabase_schema.sql`.
+- Replaced client-side read-then-write logic in `UploadQueueWorker` with the atomic Supabase RPC call.
+- Integrated periodic timer polling (15s) and `connectivity_plus` listeners in `UploadQueueWorker` to trigger background sweeps.
+
+### 3. Transitaire Typeahead Selector
+- Replaced the dropdown/text button selector in `transiteur_picker.dart` with a Hover/Focus Overlay typeahead list.
+- Implemented real-time text filtering.
+- Added an external "+" action button beside the typeahead trigger to open a modal dialog allowing dynamic creation of new transitaires.
+
+### 4. Custom Filenames & ZIP Download
+- Created `photo_filename_utils.dart` to generate clean filenames containing vehicle's VIN, inspection type/category, index, and suffix.
+- Added ZIP compression and download flow.
+- Added a "Télécharger" button to the actions row in `vehicle_detail_sheet.dart` that is visible when photos are present, showing a progress indicator while fetching.
+
+### 5. Camera Preview Aspect Ratio
+- Fixed aspect-ratio stretching in `RapidCaptureScreen` by wrapping `CameraPreview` inside a `ClipRect` and `FittedBox` with a custom scaled aspect ratio container.
+
+### 6. 44dp Photo Removal Tap Targets
+- Increased the tap target sizes for the photo delete overlay 'x' buttons in `RapidCaptureScreen` and `NewInspectionPage`.
+- Set `clipBehavior: Clip.none` on the stack and wrapped the interactive gesture detector with a `44x44` transparent bounding box with `behavior: HitTestBehavior.opaque`.
+
+

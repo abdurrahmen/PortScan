@@ -85,7 +85,7 @@ class _SplashPageState extends ConsumerState<SplashPage> {
                 .fadeIn(duration: 600.ms, delay: 200.ms, curve: Curves.easeOut),
             const SizedBox(height: 8),
             Text(
-              'Agent Test 5',
+              'Agent Push Test',
               style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
             ),
           ],

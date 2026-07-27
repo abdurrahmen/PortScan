@@ -1,59 +1,76 @@
 import { serve } from 'https://deno.land/std@0.190.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { create, getNumericDate } from 'https://deno.land/x/djwt@v3.0.2/mod.ts'
 
 // Required Supabase secrets:
 //   FIREBASE_SERVICE_ACCOUNT_JSON  (full service account key JSON as a string)
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (automatically available)
 
-async function getAccessToken(serviceAccount: Record<string, string>): Promise<string> {
-  const now = Math.floor(Date.now() / 1000)
+async function getAccessToken(serviceAccount: {
+  client_email: string;
+  private_key: string;
+}): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const header = { alg: 'RS256', typ: 'JWT' };
+  const claims = {
+    iss: serviceAccount.client_email,
+    scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token',
+    exp: now + 3600,
+    iat: now,
+  };
 
-  // Import the RS256 private key from PEM
-  const privateKeyPem = serviceAccount.private_key
-  const pemBody = privateKeyPem
-    .replace(/-----BEGIN PRIVATE KEY-----/, '')
-    .replace(/-----END PRIVATE KEY-----/, '')
-    .replace(/\s/g, '')
-  const keyBytes = Uint8Array.from(atob(pemBody), (c) => c.charCodeAt(0))
+  const encoder = new TextEncoder();
+  const base64url = (input: Uint8Array | string) => {
+    const bytes = typeof input === 'string' ? encoder.encode(input) : input;
+    return btoa(String.fromCharCode(...bytes))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+
+  const headerB64 = base64url(JSON.stringify(header));
+  const claimsB64 = base64url(JSON.stringify(claims));
+  const unsigned = `${headerB64}.${claimsB64}`;
+
+  const pemContents = serviceAccount.private_key
+    .replace('-----BEGIN PRIVATE KEY-----', '')
+    .replace('-----END PRIVATE KEY-----', '')
+    .replace(/\s/g, '');
+  const binaryDer = Uint8Array.from(atob(pemContents), c => c.charCodeAt(0));
+
   const cryptoKey = await crypto.subtle.importKey(
     'pkcs8',
-    keyBytes,
+    binaryDer,
     { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
     false,
     ['sign'],
-  )
+  );
 
-  const jwt = await create(
-    { alg: 'RS256', typ: 'JWT' },
-    {
-      iss: serviceAccount.client_email,
-      sub: serviceAccount.client_email,
-      aud: 'https://oauth2.googleapis.com/token',
-      iat: getNumericDate(0),
-      exp: getNumericDate(60 * 60),
-      scope: 'https://www.googleapis.com/auth/firebase.messaging',
-    },
+  const signature = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
     cryptoKey,
-  )
+    encoder.encode(unsigned),
+  );
 
-  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+  const signatureB64 = base64url(new Uint8Array(signature));
+  const jwt = `${unsigned}.${signatureB64}`;
+
+  const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
       assertion: jwt,
     }),
-  })
+  });
 
-  if (!tokenRes.ok) {
-    const errText = await tokenRes.text()
-    throw new Error(`Failed to get OAuth2 token: ${errText}`)
+  if (!tokenResponse.ok) {
+    const errText = await tokenResponse.text();
+    throw new Error(`Token exchange failed: ${tokenResponse.status} ${errText}`);
   }
 
-  const { access_token } = await tokenRes.json()
-  return access_token as string
+  const tokenData = await tokenResponse.json();
+  return tokenData.access_token;
 }
+
 
 serve(async (req) => {
   try {

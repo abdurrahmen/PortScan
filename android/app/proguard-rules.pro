@@ -6,3 +6,8 @@
 -dontwarn com.google.mlkit.vision.text.korean.**
 -dontwarn com.google.mlkit.vision.text.internal.client.**
 -dontwarn com.google.mlkit.vision.text.**
+
+# Firebase Cloud Messaging
+-keep class com.google.firebase.** { *; }
+-dontwarn com.google.firebase.**
+

@@ -74,6 +74,8 @@ class UploadQueueWorker {
     _timer?.cancel();
   }
 
+  Future<void> processQueue() => _processQueue();
+
   Future<void> _processQueue() async {
     if (_isProcessing) return;
     _isProcessing = true;

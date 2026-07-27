@@ -20,6 +20,7 @@ import 'presentation/auth/select_profile_page.dart';
 import 'presentation/auth/pin_entry_page.dart';
 import 'presentation/boss/boss_shell.dart';
 import 'presentation/employee/employee_shell.dart';
+import 'core/debug/upload_debug_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -153,6 +154,7 @@ class PortScanApp extends ConsumerWidget {
           '/pin': (context) => const PinEntryPage(),
           '/boss': (context) => const BossShell(),
           '/employee': (context) => const EmployeeShell(),
+          '/debug-upload': (context) => const UploadDebugScreen(),
         },
       ),
     );

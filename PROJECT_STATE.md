@@ -212,8 +212,19 @@ Quota varies — displayed in Settings as "selon votre quota Google AI Studio".
 - **Firebase Messaging Integration**: Installed `firebase_messaging` and `flutter_local_notifications` dependencies.
 - **Service & Init**: Setup `PushNotificationService` with foreground & local push notification popups. Initialized on auth session updates in `main.dart`.
 - **Database Device Sync**: Implemented `member_devices` table and upsert logic for FCM token storage.
-- **Deno Edge Function**: Wrote `send-push` Edge Function using Google OAuth2 JWT flow to target FCM HTTP v1.
+- **Deno Edge Function**: Wrote `send-push` Edge Function using Google OAuth2 JWT flow to target FCM HTTP v1. Fixed in July 2026 to use native Deno Web Crypto (RSSA-PKCS1-v1_5 signing) instead of `djwt` to solve token exchange failure.
 - **Triggers**: Wired push triggers for New Chat Messages, Vessel Completion (checks progress metrics and notifies company members), and Reserve Matches (detects Vin mappings on import and notifies the reserve creator).
+
+### Two-Phase Diagnostic Procedure
+1. **Phase A — Client-Side Verification**:
+   - Query registered token: `SELECT fcm_token FROM member_devices ORDER BY created_at DESC LIMIT 1;`
+   - Firebase Console → Cloud Messaging → Send test message using that token.
+   - If received (even with app closed), the client-side configuration (appId, google-services.json, runtime permissions) is correct.
+2. **Phase B — Edge Function Verification**:
+   - Run: `supabase functions invoke send-push --body '{"member_id":"<target-member-id>","title":"Test","body":"Test message"}'`
+   - Checks that the Edge Function correctly generates OAuth2 tokens via Deno cryptography and interacts with Firebase FCM APIs.
+- **Secrets Setup**: Requires Supabase secrets `FIREBASE_PROJECT_ID` and `FIREBASE_SERVICE_ACCOUNT_JSON` to be set via `supabase secrets set`.
+
 
 ### Filter Redesign & Transitaire Display
 - **Filter sheet**: Created `VehicleFilterSheet` for Statut, Navire, Catégorie, and Transitaire. Refactored `SearchPage` with compact active filter summary chips and filter count badge. Reference classes `VesselOption` and `CategoryOption` were made public.

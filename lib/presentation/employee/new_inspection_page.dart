@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +19,7 @@ import '../../data/repositories/reserve_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/vessel_repository.dart';
 import '../../data/repositories/repository_helpers.dart';
+import '../../features/inspection/screens/structured_capture_screen.dart';
 
 /// New inspection page:
 /// • VIN field with scan-to-OCR button (camera → Mistral → fills VIN)
@@ -41,6 +43,7 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
   bool _isSubmitting = false;
   bool _isScanningVin = false; // OCR in progress
 
+  final List<String> _capturedPhotoPaths = [];
   final List<Uint8List> _photos = [];
   final _picker = ImagePicker();
   final _gemini = GeminiService();
@@ -195,48 +198,25 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
     }
   }
 
-  /// Take photos with camera one by one — loop until user cancels.
-  Future<void> _takeCameraPhotos() async {
-    Navigator.pop(context); // close bottom sheet
-    while (mounted) {
-      try {
-        final XFile? file = await _picker.pickImage(
-          source: ImageSource.camera,
-          maxWidth: 1600,
-          maxHeight: 1600,
-          imageQuality: 85,
-        );
-        if (file == null) break; // User cancelled — stop loop
-        final bytes = await file.readAsBytes();
-        if (mounted) setState(() => _photos.add(bytes));
-
-        // Ask if user wants another photo
-        if (mounted) {
-          final another = await showDialog<bool>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Text('Photo ajoutée'),
-              content: Text(
-                  '${_photos.length} photo(s) au total. Prendre une autre ?'),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('Non, terminer')),
-                TextButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('Oui')),
-              ],
-            ),
-          );
-          if (another != true) break;
-        }
-      } catch (e) {
-        if (mounted) {
-          PSToast.show(context,
-              message: 'Erreur caméra : $e', type: PSToastType.error);
-        }
-        break;
+  /// Open the structured camera to capture 4 labelled photos.
+  Future<void> _openStructuredCamera() async {
+    final result = await Navigator.push<List<String>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const StructuredCaptureScreen(),
+      ),
+    );
+    if (result != null && result.isNotEmpty && mounted) {
+      // Convert file paths to bytes for upload
+      final newBytes = <Uint8List>[];
+      for (final path in result) {
+        final bytes = await File(path).readAsBytes();
+        newBytes.add(bytes);
       }
+      setState(() {
+        _capturedPhotoPaths.addAll(result);
+        _photos.addAll(newBytes);
+      });
     }
   }
 
@@ -259,9 +239,12 @@ class _NewInspectionPageState extends ConsumerState<NewInspectionPage> {
             ListTile(
               leading:
                   const Icon(LucideIcons.camera, color: AppColors.primary),
-              title: const Text('Caméra (plusieurs photos)'),
-              subtitle: const Text('Prendre plusieurs photos à la suite'),
-              onTap: _takeCameraPhotos,
+              title: const Text('Caméra guidée (4 photos)'),
+              subtitle: const Text('Plaque, châssis, avant, arrière'),
+              onTap: () {
+                Navigator.pop(context);
+                _openStructuredCamera();
+              },
             ),
             ListTile(
               leading: const Icon(LucideIcons.images,

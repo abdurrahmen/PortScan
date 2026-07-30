@@ -222,6 +222,68 @@ class SupabaseInspectionRepository implements InspectionRepository {
           vesselId,
         );
       }
+
+      // Fetch actor member name
+      String memberName = 'Un employé';
+      try {
+        final memberRow = await supabase
+            .from('members')
+            .select('name')
+            .eq('id', memberId)
+            .maybeSingle();
+        if (memberRow != null) {
+          memberName = memberRow['name'] as String;
+        }
+      } catch (_) {}
+
+      // Fetch vessel name if vesselId is not null
+      String? vesselName;
+      if (vesselId != null) {
+        try {
+          final vesselRow = await supabase
+              .from('vessels')
+              .select('name')
+              .eq('id', vesselId)
+              .maybeSingle();
+          if (vesselRow != null) {
+            vesselName = vesselRow['name'] as String;
+          }
+        } catch (_) {}
+      }
+
+      final vesselSuffix = vesselName != null ? ' sur le navire $vesselName' : '';
+
+      if (type == VehicleType.recente && vin != null) {
+        final shortVin = vin.length > 6 ? vin.substring(vin.length - 6) : vin;
+        final modelStr = model?.isNotEmpty == true ? model : 'Véhicule';
+
+        await PushNotificationService.sendNotificationToAllMembers(
+          supabase: supabase,
+          companyId: companyId,
+          title: 'Véhicule trouvé',
+          body: '$memberName a trouvé le véhicule $modelStr (VIN: ...$shortVin)$vesselSuffix.',
+          data: {
+            'type': 'vehicle_state_change',
+            'state': 'found',
+            'vin': vin,
+            if (vesselId != null) 'vessel_id': vesselId,
+          },
+          excludeMemberId: memberId,
+        );
+      } else if (type == VehicleType.ancienne) {
+        await PushNotificationService.sendNotificationToAllMembers(
+          supabase: supabase,
+          companyId: companyId,
+          title: 'Véhicule ancien inspecté',
+          body: '$memberName a inspecté un véhicule ancien$vesselSuffix.',
+          data: {
+            'type': 'ancienne_inspection',
+            'inspection_id': inspectionId,
+            if (vesselId != null) 'vessel_id': vesselId,
+          },
+          excludeMemberId: memberId,
+        );
+      }
     } on PostgrestException catch (e) {
       throw AppException('Erreur base de données: ${e.message}');
     } catch (e) {

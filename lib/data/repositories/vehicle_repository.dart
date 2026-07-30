@@ -7,11 +7,13 @@ import '../../core/services/push_notification_service.dart';
 import 'repository_helpers.dart';
 
 final vehicleRepositoryProvider = Provider<VehicleRepository?>((ref) {
-  final companyId = companyIdFromSession(ref.watch(sessionProvider));
-  if (companyId == null) return null;
+  final session = ref.watch(sessionProvider);
+  if (session == null) return null;
   return SupabaseVehicleRepository(
     supabase: supabaseClient,
-    companyId: companyId,
+    companyId: session.companyId,
+    memberId: session.memberId,
+    memberName: session.name,
   );
 });
 
@@ -155,11 +157,18 @@ class MockVehicleRepository implements VehicleRepository {
 class SupabaseVehicleRepository implements VehicleRepository {
   final SupabaseClient supabase;
   final String companyId;
+  final String memberId;
+  final String memberName;
 
   // Simple in-memory cache for mapping member names to ids
   static final Map<String, String> _memberNamesCache = {};
 
-  SupabaseVehicleRepository({required this.supabase, required this.companyId});
+  SupabaseVehicleRepository({
+    required this.supabase,
+    required this.companyId,
+    required this.memberId,
+    required this.memberName,
+  });
 
   Future<void> _primeMemberCache() async {
     if (_memberNamesCache.isNotEmpty) return;
@@ -311,35 +320,89 @@ class SupabaseVehicleRepository implements VehicleRepository {
         updates['reserve_matched'] = false;
       }
 
+      // Fetch vehicle details before update to formulate rich notification
+      final vehicleRow = await supabase
+          .from('vehicles')
+          .select('vessel_id, model')
+          .eq('company_id', companyId)
+          .eq('vin', vin)
+          .maybeSingle();
+
+      String? vesselName;
+      String? vesselId;
+      if (vehicleRow != null) {
+        vesselId = vehicleRow['vessel_id'] as String?;
+        if (vesselId != null) {
+          final vesselRowData = await supabase
+              .from('vessels')
+              .select('name')
+              .eq('id', vesselId)
+              .maybeSingle();
+          if (vesselRowData != null) {
+            vesselName = vesselRowData['name'] as String;
+          }
+        }
+      }
+
+      await supabase
+          .from('vehicles')
+          .update(updates)
+          .eq('company_id', companyId)
+          .eq('vin', vin);
+
+      final shortVin = vin.length > 6 ? vin.substring(vin.length - 6) : vin;
+      final modelStr = (vehicleRow?['model'] as String?) ?? 'Véhicule';
+      final vesselSuffix = vesselName != null ? ' sur le navire $vesselName' : '';
+
       if (dbState == 'done') {
-        // Fetch vessel_id first to verify completion after update
-        final vehicleRow = await supabase
-            .from('vehicles')
-            .select('vessel_id')
-            .eq('company_id', companyId)
-            .eq('vin', vin)
-            .maybeSingle();
-
-        await supabase
-            .from('vehicles')
-            .update(updates)
-            .eq('company_id', companyId)
-            .eq('vin', vin);
-
-        if (vehicleRow != null) {
-          final vesselId = vehicleRow['vessel_id'] as String;
+        if (vesselId != null) {
           await PushNotificationService.checkAndNotifyVesselCompletion(
             supabase,
             companyId,
             vesselId,
           );
         }
-      } else {
-        await supabase
-            .from('vehicles')
-            .update(updates)
-            .eq('company_id', companyId)
-            .eq('vin', vin);
+        await PushNotificationService.sendNotificationToAllMembers(
+          supabase: supabase,
+          companyId: companyId,
+          title: 'Véhicule terminé',
+          body: 'Le véhicule $modelStr (VIN: ...$shortVin)$vesselSuffix a été marqué comme fait (terminé).',
+          data: {
+            'type': 'vehicle_state_change',
+            'state': 'done',
+            'vin': vin,
+            if (vesselId != null) 'vessel_id': vesselId,
+          },
+          excludeMemberId: memberId,
+        );
+      } else if (dbState == 'found') {
+        await PushNotificationService.sendNotificationToAllMembers(
+          supabase: supabase,
+          companyId: companyId,
+          title: 'Véhicule trouvé',
+          body: '$memberName a trouvé le véhicule $modelStr (VIN: ...$shortVin)$vesselSuffix.',
+          data: {
+            'type': 'vehicle_state_change',
+            'state': 'found',
+            'vin': vin,
+            if (vesselId != null) 'vessel_id': vesselId,
+          },
+          excludeMemberId: memberId,
+        );
+      } else if (dbState == 'pending') {
+        await PushNotificationService.sendNotificationToAllMembers(
+          supabase: supabase,
+          companyId: companyId,
+          title: 'Véhicule en attente',
+          body: 'Le véhicule $modelStr (VIN: ...$shortVin)$vesselSuffix a été remis en attente.',
+          data: {
+            'type': 'vehicle_state_change',
+            'state': 'pending',
+            'vin': vin,
+            if (vesselId != null) 'vessel_id': vesselId,
+          },
+          excludeMemberId: memberId,
+        );
       }
     } on PostgrestException catch (e) {
       throw AppException('Erreur base de données: ${e.message}');
@@ -369,6 +432,36 @@ class SupabaseVehicleRepository implements VehicleRepository {
         'urgent': urgent,
         'reserve_matched': false,
       });
+
+      // Fetch vessel name
+      String? vesselName;
+      try {
+        final vesselRow = await supabase
+            .from('vessels')
+            .select('name')
+            .eq('id', vesselId)
+            .maybeSingle();
+        if (vesselRow != null) {
+          vesselName = vesselRow['name'] as String;
+        }
+      } catch (_) {}
+
+      final shortVin = vin.length > 6 ? vin.substring(vin.length - 6) : vin;
+      final modelStr = model?.isNotEmpty == true ? model : 'Véhicule';
+      final vesselSuffix = vesselName != null ? ' sur le navire $vesselName' : '';
+
+      await PushNotificationService.sendNotificationToAllMembers(
+        supabase: supabase,
+        companyId: companyId,
+        title: 'Nouveau véhicule disponible',
+        body: 'Le véhicule $modelStr (VIN: ...$shortVin) a été ajouté$vesselSuffix.',
+        data: {
+          'type': 'new_vehicle',
+          'vin': vin,
+          'vessel_id': vesselId,
+        },
+        excludeMemberId: memberId,
+      );
     } on PostgrestException catch (e) {
       throw AppException('Erreur base de données: ${e.message}');
     } catch (e) {
@@ -399,6 +492,49 @@ class SupabaseVehicleRepository implements VehicleRepository {
           .update(updates)
           .eq('company_id', companyId)
           .eq('vin', vin);
+
+      if (urgent == true) {
+        // Fetch vehicle model and vessel_id
+        final vehicleRow = await supabase
+            .from('vehicles')
+            .select('model, vessel_id')
+            .eq('company_id', companyId)
+            .eq('vin', vin)
+            .maybeSingle();
+
+        String? vesselName;
+        String? actualVesselId;
+        if (vehicleRow != null) {
+          actualVesselId = vehicleRow['vessel_id'] as String?;
+          if (actualVesselId != null) {
+            final vesselRowData = await supabase
+                .from('vessels')
+                .select('name')
+                .eq('id', actualVesselId)
+                .maybeSingle();
+            if (vesselRowData != null) {
+              vesselName = vesselRowData['name'] as String;
+            }
+          }
+        }
+
+        final modelStr = (vehicleRow?['model'] as String?) ?? 'Véhicule';
+        final shortVin = vin.length > 6 ? vin.substring(vin.length - 6) : vin;
+        final vesselSuffix = vesselName != null ? ' sur le navire $vesselName' : '';
+
+        await PushNotificationService.sendNotificationToAllMembers(
+          supabase: supabase,
+          companyId: companyId,
+          title: 'Véhicule urgent ⚠️',
+          body: 'Le véhicule $modelStr (VIN: ...$shortVin) a été marqué comme urgent$vesselSuffix !',
+          data: {
+            'type': 'urgent_flag',
+            'vin': vin,
+            if (actualVesselId != null) 'vessel_id': actualVesselId,
+          },
+          excludeMemberId: memberId,
+        );
+      }
     } on PostgrestException catch (e) {
       throw AppException('Erreur base de données: ${e.message}');
     } catch (e) {

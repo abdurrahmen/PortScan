@@ -11,6 +11,7 @@ import 'package:xml/xml.dart';
 import '../models/import_models.dart';
 import '../../../core/services/gemini_service.dart';
 import '../../../core/services/session_service.dart';
+import '../../../core/services/push_notification_service.dart';
 import '../../../core/utils/vin_utils.dart';
 import '../../../data/repositories/vehicle_repository.dart';
 import '../../../data/repositories/vessel_repository.dart';
@@ -633,6 +634,7 @@ class ImportNotifier extends StateNotifier<ImportState> {
     final supabase = Supabase.instance.client;
     final List<String> failedVins = [];
     int successCount = 0;
+    String? importedVesselId;
 
     for (final vehicle in selected) {
       try {
@@ -698,6 +700,7 @@ class ImportNotifier extends StateNotifier<ImportState> {
           'reserve_matched': false,
         }, onConflict: 'vin,company_id');
 
+        importedVesselId = vesselId;
         successCount++;
       } catch (e) {
         if (kDebugMode) debugPrint('[IMPORT] Failed to insert ${vehicle.vin}: $e');
@@ -767,6 +770,64 @@ class ImportNotifier extends StateNotifier<ImportState> {
         }
       } catch (e) {
         if (kDebugMode) debugPrint('[IMPORT] Reserve match RPC failed: $e');
+      }
+    }
+
+    if (successCount > 0) {
+      try {
+        final session = _ref.read(sessionProvider);
+        final currentMemberId = session?.memberId;
+        
+        // Fetch vessel name if importedVesselId is available to add context
+        String? vesselName;
+        if (importedVesselId != null) {
+          final vesselRow = await supabase
+              .from('vessels')
+              .select('name')
+              .eq('id', importedVesselId)
+              .maybeSingle();
+          if (vesselRow != null) {
+            vesselName = vesselRow['name'] as String;
+          }
+        }
+        
+        final vesselSuffix = vesselName != null ? ' sur le navire $vesselName' : '';
+
+        if (successCount == 1) {
+          // If only one vehicle was imported, find its VIN and model
+          final importedVeh = selected.firstWhere((v) => v.vin != null && !failedVins.contains(v.vin));
+          final vin = importedVeh.vin!;
+          final shortVin = vin.length > 6 ? vin.substring(vin.length - 6) : vin;
+          final modelStr = importedVeh.model?.isNotEmpty == true ? importedVeh.model! : 'Véhicule';
+
+          await PushNotificationService.sendNotificationToAllMembers(
+            supabase: supabase,
+            companyId: companyId,
+            title: 'Nouveau véhicule disponible',
+            body: 'Le véhicule $modelStr (VIN: ...$shortVin) a été ajouté$vesselSuffix.',
+            data: {
+              'type': 'new_vehicle',
+              'vin': vin,
+              if (importedVesselId != null) 'vessel_id': importedVesselId,
+            },
+            excludeMemberId: currentMemberId,
+          );
+        } else {
+          await PushNotificationService.sendNotificationToAllMembers(
+            supabase: supabase,
+            companyId: companyId,
+            title: 'Nouveaux véhicules importés',
+            body: '$successCount nouveaux véhicules ont été ajoutés$vesselSuffix.',
+            data: {
+              'type': 'new_vehicles_batch',
+              'count': successCount.toString(),
+              if (importedVesselId != null) 'vessel_id': importedVesselId,
+            },
+            excludeMemberId: currentMemberId,
+          );
+        }
+      } catch (e) {
+        if (kDebugMode) debugPrint('[IMPORT] Failed to send import push notifications: $e');
       }
     }
 

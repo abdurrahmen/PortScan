@@ -320,4 +320,56 @@ class PushNotificationService {
       rethrow;
     }
   }
+
+  static Future<void> sendNotificationToAllMembers({
+    required SupabaseClient supabase,
+    required String companyId,
+    required String title,
+    required String body,
+    required Map<String, dynamic> data,
+    String? excludeMemberId,
+  }) async {
+    try {
+      final companyMembers = await supabase
+          .from('members')
+          .select('id')
+          .eq('company_id', companyId)
+          .eq('active', true);
+
+      for (var m in (companyMembers as List)) {
+        final mId = m['id'] as String;
+        if (excludeMemberId != null && mId == excludeMemberId) {
+          continue;
+        }
+        final payload = {
+          'member_id': mId,
+          'title': title,
+          'body': body,
+          'data': {
+            'click_action': 'FLUTTER_NOTIFICATION_CLICK',
+            ...data,
+          },
+        };
+        if (kDebugMode) {
+          debugPrint('[EDGE FUNCTION] Invoking send-push body: $payload');
+        }
+        try {
+          final response = await supabase.functions.invoke('send-push', body: payload);
+          if (kDebugMode) {
+            debugPrint('[EDGE FUNCTION] Response status: ${response.status}');
+            debugPrint('[EDGE FUNCTION] Response body: ${response.data}');
+          }
+        } catch (e) {
+          // ignore: avoid_print
+          print('[EDGE FUNCTION] Exception invoking send-push: $e');
+        }
+      }
+    } catch (e, stack) {
+      // ignore: avoid_print
+      print('[PUSH] Error in sendNotificationToAllMembers: $e');
+      // ignore: avoid_print
+      print('Stack trace:\n$stack');
+    }
+  }
 }
+

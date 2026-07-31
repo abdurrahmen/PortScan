@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/ps_nav.dart';
 import '../../core/services/session_service.dart';
+import '../../core/providers/navigation_providers.dart';
+
 import '../../data/repositories/chat_repository.dart';
 import '../../features/chat/screens/chat_list_screen.dart';
 import 'boss_dashboard_page.dart';
@@ -22,11 +24,12 @@ class BossShell extends ConsumerStatefulWidget {
 }
 
 class _BossShellState extends ConsumerState<BossShell> {
-  int _currentIndex = 0;
 
   Future<bool> _onWillPop() async {
-    if (_currentIndex != 0) {
-      setState(() => _currentIndex = 0);
+    final currentIndex = ref.read(bossNavProvider).tabIndex;
+    if (currentIndex != 0) {
+      ref.read(bossNavProvider.notifier).selectTab(0);
+
       return false;
     }
     final shouldExit = await showDialog<bool>(
@@ -68,6 +71,8 @@ class _BossShellState extends ConsumerState<BossShell> {
 
     final unreadCount = ref.watch(unreadMessagesCountProvider(memberId));
 
+    final currentIndex = ref.watch(bossNavProvider).tabIndex;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -85,8 +90,8 @@ class _BossShellState extends ConsumerState<BossShell> {
         const PSNavItem(icon: LucideIcons.fileText, label: 'Rapports', section: 'Management'),
         const PSNavItem(icon: LucideIcons.settings, label: 'Paramètres', section: 'Système'),
       ],
-      currentIndex: _currentIndex,
-      onIndexChanged: (i) => setState(() => _currentIndex = i),
+      currentIndex: currentIndex,
+      onIndexChanged: (i) => ref.read(bossNavProvider.notifier).selectTab(i),
       userName: name,
       roleLabel: 'Administrateur',
       onLogout: () async {
@@ -95,7 +100,7 @@ class _BossShellState extends ConsumerState<BossShell> {
           Navigator.of(context).pushReplacementNamed('/');
         }
       },
-      body: pages[_currentIndex],
+      body: pages[currentIndex],
       ),
     );
   }

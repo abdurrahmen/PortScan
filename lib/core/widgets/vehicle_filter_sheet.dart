@@ -6,39 +6,34 @@ import 'ps_button.dart';
 
 /// Data class holding all filter selections.
 class VehicleFilters {
-  final int statusIndex; // 0=Tous, 1=En attente, 2=Trouvés, 3=Faits
-  final String? vesselId;
-  final String? categoryId;
-  final String? transitaire; // null=all, 'NON_ASSIGNE' for unassigned
+  final Set<int> statuses; // 1=En attente, 2=Trouvés, 3=Faits
+  final Set<String> vesselIds;
+  final Set<String> categoryIds;
+  final Set<String> transitaires; // contains 'NON_ASSIGNE' for unassigned
 
   const VehicleFilters({
-    this.statusIndex = 0,
-    this.vesselId,
-    this.categoryId,
-    this.transitaire,
+    this.statuses = const {},
+    this.vesselIds = const {},
+    this.categoryIds = const {},
+    this.transitaires = const {},
   });
 
   VehicleFilters copyWith({
-    int? statusIndex,
-    String? Function()? vesselId,
-    String? Function()? categoryId,
-    String? Function()? transitaire,
+    Set<int>? statuses,
+    Set<String>? vesselIds,
+    Set<String>? categoryIds,
+    Set<String>? transitaires,
   }) {
     return VehicleFilters(
-      statusIndex: statusIndex ?? this.statusIndex,
-      vesselId: vesselId != null ? vesselId() : this.vesselId,
-      categoryId: categoryId != null ? categoryId() : this.categoryId,
-      transitaire: transitaire != null ? transitaire() : this.transitaire,
+      statuses: statuses ?? this.statuses,
+      vesselIds: vesselIds ?? this.vesselIds,
+      categoryIds: categoryIds ?? this.categoryIds,
+      transitaires: transitaires ?? this.transitaires,
     );
   }
 
   int get activeCount {
-    int count = 0;
-    if (statusIndex != 0) count++;
-    if (vesselId != null) count++;
-    if (categoryId != null) count++;
-    if (transitaire != null) count++;
-    return count;
+    return statuses.length + vesselIds.length + categoryIds.length + transitaires.length;
   }
 
   List<ActiveFilter> activeFilterLabels({
@@ -46,19 +41,21 @@ class VehicleFilters {
     required Map<String, String> categoryNames,
   }) {
     final list = <ActiveFilter>[];
-    if (statusIndex == 1) list.add(ActiveFilter('En attente', 'status'));
-    if (statusIndex == 2) list.add(ActiveFilter('Trouvés', 'status'));
-    if (statusIndex == 3) list.add(ActiveFilter('Faits', 'status'));
-    if (vesselId != null) {
-      list.add(ActiveFilter(vesselNames[vesselId] ?? 'Navire', 'vessel'));
+    for (final st in statuses) {
+      if (st == 1) list.add(ActiveFilter('En attente', 'status_$st'));
+      if (st == 2) list.add(ActiveFilter('Trouvés', 'status_$st'));
+      if (st == 3) list.add(ActiveFilter('Faits', 'status_$st'));
     }
-    if (categoryId != null) {
-      list.add(ActiveFilter(categoryNames[categoryId] ?? 'Catégorie', 'category'));
+    for (final vId in vesselIds) {
+      list.add(ActiveFilter(vesselNames[vId] ?? 'Navire', 'vessel_$vId'));
     }
-    if (transitaire != null) {
+    for (final cId in categoryIds) {
+      list.add(ActiveFilter(categoryNames[cId] ?? 'Catégorie', 'category_$cId'));
+    }
+    for (final t in transitaires) {
       list.add(ActiveFilter(
-        transitaire == 'NON_ASSIGNE' ? 'Non assigné' : transitaire!,
-        'transitaire',
+        t == 'NON_ASSIGNE' ? 'Non assigné' : t,
+        'transitaire_$t',
       ));
     }
     return list;
@@ -118,18 +115,18 @@ class VehicleFilterSheet extends StatefulWidget {
 }
 
 class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
-  late int _statusIndex;
-  late String? _vesselId;
-  late String? _categoryId;
-  late String? _transitaire;
+  late Set<int> _statuses;
+  late Set<String> _vesselIds;
+  late Set<String> _categoryIds;
+  late Set<String> _transitaires;
 
   @override
   void initState() {
     super.initState();
-    _statusIndex = widget.current.statusIndex;
-    _vesselId = widget.current.vesselId;
-    _categoryId = widget.current.categoryId;
-    _transitaire = widget.current.transitaire;
+    _statuses = Set.from(widget.current.statuses);
+    _vesselIds = Set.from(widget.current.vesselIds);
+    _categoryIds = Set.from(widget.current.categoryIds);
+    _transitaires = Set.from(widget.current.transitaires);
   }
 
   @override
@@ -139,11 +136,10 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
       maxChildSize: 0.9,
       expand: false,
       builder: (context, scrollController) {
-        return ListView(
-          controller: scrollController,
-          padding: const EdgeInsets.all(20),
+        return Column(
           children: [
             // Handle
+            const SizedBox(height: 12),
             Center(
               child: Container(
                 width: 32,
@@ -154,121 +150,199 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
-            Text('Filtres', style: AppTypography.heading20),
-            const SizedBox(height: 20),
-
-            // ── Statut ──
-            _SectionTitle(title: 'STATUT'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _FilterChip(label: 'Tous', isActive: _statusIndex == 0, onTap: () => setState(() => _statusIndex = 0)),
-                _FilterChip(label: 'En attente', isActive: _statusIndex == 1, onTap: () => setState(() => _statusIndex = 1)),
-                _FilterChip(label: 'Trouvés', isActive: _statusIndex == 2, onTap: () => setState(() => _statusIndex = 2)),
-                _FilterChip(label: 'Faits', isActive: _statusIndex == 3, onTap: () => setState(() => _statusIndex = 3)),
-              ],
-            ),
-            const SizedBox(height: 20),
-
-            // ── Navire ──
-            _SectionTitle(title: 'NAVIRE'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _FilterChip(
-                  label: 'Tous les navires',
-                  isActive: _vesselId == null,
-                  onTap: () => setState(() => _vesselId = null),
-                ),
-                ...widget.vessels.map((v) => _FilterChip(
-                  label: v.name,
-                  isActive: _vesselId == v.id,
-                  onTap: () => setState(() => _vesselId = _vesselId == v.id ? null : v.id),
-                )),
-              ],
-            ),
-            const SizedBox(height: 20),
-
-            // ── Catégorie ──
-            _SectionTitle(title: 'CATÉGORIE'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _FilterChip(
-                  label: 'Toutes',
-                  isActive: _categoryId == null,
-                  onTap: () => setState(() => _categoryId = null),
-                ),
-                ...widget.categories.map((c) => _FilterChip(
-                  label: c.name,
-                  isActive: _categoryId == c.id,
-                  onTap: () => setState(() => _categoryId = _categoryId == c.id ? null : c.id),
-                )),
-              ],
-            ),
-            const SizedBox(height: 20),
-
-            // ── Transitaire ──
-            _SectionTitle(title: 'TRANSITAIRE'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _FilterChip(
-                  label: 'Tous',
-                  isActive: _transitaire == null,
-                  onTap: () => setState(() => _transitaire = null),
-                ),
-                ...widget.transitaires.map((t) => _FilterChip(
-                  label: t.length > 18 ? '${t.substring(0, 16)}…' : t,
-                  isActive: _transitaire == t,
-                  onTap: () => setState(() => _transitaire = _transitaire == t ? null : t),
-                )),
-                if (widget.hasUnassignedTransitaire)
-                  _FilterChip(
-                    label: 'Non assigné',
-                    isActive: _transitaire == 'NON_ASSIGNE',
-                    onTap: () => setState(() => _transitaire = _transitaire == 'NON_ASSIGNE' ? null : 'NON_ASSIGNE'),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 24),
-
-            // ── Action buttons ──
-            Row(
-              children: [
-                Expanded(
-                  child: PSButton(
-                    label: 'Réinitialiser',
-                    variant: PSButtonVariant.secondary,
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Filtres', style: AppTypography.heading20),
+                  TextButton(
                     onPressed: () {
-                      Navigator.of(context).pop(const VehicleFilters());
+                      setState(() {
+                        _statuses.clear();
+                        _vesselIds.clear();
+                        _categoryIds.clear();
+                        _transitaires.clear();
+                      });
                     },
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                    ),
+                    child: const Text('Tout effacer'),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: PSButton(
-                    label: 'Appliquer',
-                    onPressed: () {
-                      Navigator.of(context).pop(VehicleFilters(
-                        statusIndex: _statusIndex,
-                        vesselId: _vesselId,
-                        categoryId: _categoryId,
-                        transitaire: _transitaire,
-                      ));
-                    },
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Divider(height: 1),
+
+            // Scrollable filter contents
+            Expanded(
+              child: ListView(
+                controller: scrollController,
+                padding: const EdgeInsets.all(20),
+                children: [
+                  // ── Statut ──
+                  _SectionTitle(title: 'STATUT'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _FilterChip(
+                        label: 'En attente',
+                        isActive: _statuses.contains(1),
+                        onTap: () => setState(() {
+                          if (_statuses.contains(1)) {
+                            _statuses.remove(1);
+                          } else {
+                            _statuses.add(1);
+                          }
+                        }),
+                      ),
+                      _FilterChip(
+                        label: 'Trouvés',
+                        isActive: _statuses.contains(2),
+                        onTap: () => setState(() {
+                          if (_statuses.contains(2)) {
+                            _statuses.remove(2);
+                          } else {
+                            _statuses.add(2);
+                          }
+                        }),
+                      ),
+                      _FilterChip(
+                        label: 'Faits',
+                        isActive: _statuses.contains(3),
+                        onTap: () => setState(() {
+                          if (_statuses.contains(3)) {
+                            _statuses.remove(3);
+                          } else {
+                            _statuses.add(3);
+                          }
+                        }),
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 20),
+
+                  // ── Navires ──
+                  if (widget.vessels.isNotEmpty) ...[
+                    _SectionTitle(title: 'NAVIRES'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: widget.vessels.map((v) => _FilterChip(
+                            label: v.name,
+                            isActive: _vesselIds.contains(v.id),
+                            onTap: () => setState(() {
+                              if (_vesselIds.contains(v.id)) {
+                                _vesselIds.remove(v.id);
+                              } else {
+                                _vesselIds.add(v.id);
+                              }
+                            }),
+                          )).toList(),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // ── Catégories ──
+                  if (widget.categories.isNotEmpty) ...[
+                    _SectionTitle(title: 'CATÉGORIES'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: widget.categories.map((c) => _FilterChip(
+                            label: c.name,
+                            isActive: _categoryIds.contains(c.id),
+                            onTap: () => setState(() {
+                              if (_categoryIds.contains(c.id)) {
+                                _categoryIds.remove(c.id);
+                              } else {
+                                _categoryIds.add(c.id);
+                              }
+                            }),
+                          )).toList(),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // ── Transitaire ──
+                  if (widget.transitaires.isNotEmpty || widget.hasUnassignedTransitaire) ...[
+                    _SectionTitle(title: 'TRANSITAIRE'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ...widget.transitaires.map((t) => _FilterChip(
+                              label: t.length > 18 ? '${t.substring(0, 16)}…' : t,
+                              isActive: _transitaires.contains(t),
+                              onTap: () => setState(() {
+                                if (_transitaires.contains(t)) {
+                                  _transitaires.remove(t);
+                                } else {
+                                  _transitaires.add(t);
+                                }
+                              }),
+                            )),
+                        if (widget.hasUnassignedTransitaire)
+                          _FilterChip(
+                            label: 'Non assigné',
+                            isActive: _transitaires.contains('NON_ASSIGNE'),
+                            onTap: () => setState(() {
+                              if (_transitaires.contains('NON_ASSIGNE')) {
+                                _transitaires.remove('NON_ASSIGNE');
+                              } else {
+                                _transitaires.add('NON_ASSIGNE');
+                              }
+                            }),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            // Sticky Bottom Bar
+            const Divider(height: 1),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              color: Colors.white,
+              child: SafeArea(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: PSButton(
+                        label: 'Réinitialiser',
+                        variant: PSButtonVariant.secondary,
+                        onPressed: () {
+                          Navigator.of(context).pop(const VehicleFilters());
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: PSButton(
+                        label: 'Appliquer',
+                        onPressed: () {
+                          Navigator.of(context).pop(VehicleFilters(
+                            statuses: _statuses,
+                            vesselIds: _vesselIds,
+                            categoryIds: _categoryIds,
+                            transitaires: _transitaires,
+                          ));
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ],
         );

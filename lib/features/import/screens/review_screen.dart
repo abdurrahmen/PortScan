@@ -10,6 +10,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/ps_app_bar.dart';
 import '../notifiers/import_notifier.dart';
 import '../models/import_models.dart';
+import '../../../data/repositories/vessel_repository.dart';
 
 class ReviewScreen extends ConsumerStatefulWidget {
   const ReviewScreen({super.key});
@@ -286,15 +287,156 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   }
 }
 
-class _VehicleCard extends StatelessWidget {
+class _VehicleCard extends ConsumerWidget {
   final ExtractedVehicle vehicle;
   final VoidCallback onToggle;
   final Function(String?, String?, String?) onUpdate;
 
   const _VehicleCard({required this.vehicle, required this.onToggle, required this.onUpdate});
 
+  void _showModelEditDialog(BuildContext context) {
+    final controller = TextEditingController(text: vehicle.model);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Modifier le modèle'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            hintText: 'Ex: Shacman F2000',
+            border: OutlineInputBorder(),
+          ),
+          textCapitalization: TextCapitalization.characters,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () {
+              onUpdate(controller.text.trim(), null, null);
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showVesselEditDialog(BuildContext context, WidgetRef ref) {
+    final vessels = ref.read(vesselsStreamProvider).valueOrNull ?? [];
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        String? selectedVessel = vehicle.vessel;
+        bool isAddingNew = false;
+        final newVesselController = TextEditingController();
+
+        return StatefulBuilder(
+          builder: (dialogContext, setState) {
+            final hasMatch = vessels.any((v) => v.name.trim().toLowerCase() == selectedVessel?.trim().toLowerCase());
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: const Text('Associer un navire'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!isAddingNew) ...[
+                      DropdownButtonFormField<String>(
+                        value: hasMatch
+                            ? vessels.firstWhere((v) => v.name.trim().toLowerCase() == selectedVessel?.trim().toLowerCase()).name
+                            : (vessels.isNotEmpty ? vessels.first.name : null),
+                        hint: const Text('Sélectionner un navire'),
+                        decoration: const InputDecoration(
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        ),
+                        isExpanded: true,
+                        items: vessels
+                            .map((v) => DropdownMenuItem(
+                                  value: v.name,
+                                  child: Text(v.name),
+                                ))
+                            .toList(),
+                        onChanged: (val) {
+                          setState(() {
+                            selectedVessel = val;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton.icon(
+                        icon: const Icon(LucideIcons.plus, size: 16),
+                        label: const Text('Créer un nouveau navire'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            isAddingNew = true;
+                          });
+                        },
+                      ),
+                    ] else ...[
+                      TextField(
+                        controller: newVesselController,
+                        decoration: const InputDecoration(
+                          labelText: 'Nom du nouveau navire',
+                          hintText: 'Ex: Grande Benin',
+                          border: OutlineInputBorder(),
+                        ),
+                        autofocus: true,
+                        textCapitalization: TextCapitalization.sentences,
+                      ),
+                      const SizedBox(height: 16),
+                      TextButton.icon(
+                        icon: const Icon(LucideIcons.list, size: 16),
+                        label: const Text('Choisir un navire existant'),
+                        onPressed: () {
+                          setState(() {
+                            isAddingNew = false;
+                          });
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Annuler'),
+                ),
+                TextButton(
+                  onPressed: () {
+                    final finalVessel = isAddingNew
+                        ? newVesselController.text.trim()
+                        : (selectedVessel ?? (vessels.isNotEmpty ? vessels.first.name : null));
+                    if (finalVessel != null && finalVessel.isNotEmpty) {
+                      onUpdate(null, finalVessel, null);
+                    }
+                    Navigator.of(ctx).pop();
+                  },
+                  child: const Text('Associer'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final bool isInvalid = !vehicle.vinValid && vehicle.type == 'recente';
 
     return Container(
@@ -348,14 +490,14 @@ class _VehicleCard extends StatelessWidget {
                         label: 'Modèle',
                         value: vehicle.model ?? '',
                         icon: LucideIcons.car,
-                        onChanged: (v) => onUpdate(v, null, null),
+                        onTap: () => _showModelEditDialog(context),
                       ),
                       const SizedBox(height: 8),
                       _buildInlineEditField(
                         label: 'Navire',
                         value: vehicle.vessel ?? '',
                         icon: LucideIcons.ship,
-                        onChanged: (v) => onUpdate(null, v, null),
+                        onTap: () => _showVesselEditDialog(context, ref),
                       ),
                     ],
                   ),
@@ -418,23 +560,32 @@ class _VehicleCard extends StatelessWidget {
     required String label,
     required String value,
     required IconData icon,
-    required ValueChanged<String> onChanged,
+    required VoidCallback onTap,
   }) {
-    return Row(
-      children: [
-        Icon(icon, size: 14, color: AppColors.textMuted),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            value.isEmpty ? 'Non spécifié' : value,
-            style: AppTypography.body14.copyWith(
-              color: value.isEmpty ? AppColors.textMuted : AppColors.textPrimary,
-              fontStyle: value.isEmpty ? FontStyle.italic : FontStyle.normal,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Icon(icon, size: 14, color: AppColors.textMuted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                value.isEmpty ? 'Non spécifié' : value,
+                style: AppTypography.body14.copyWith(
+                  color: value.isEmpty ? AppColors.textMuted : AppColors.textPrimary,
+                  fontStyle: value.isEmpty ? FontStyle.italic : FontStyle.normal,
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            Icon(LucideIcons.pencil, size: 12, color: AppColors.textMuted.withOpacity(0.5)),
+          ],
         ),
-        Icon(LucideIcons.pencil, size: 12, color: AppColors.textMuted.withOpacity(0.5)),
-      ],
+      ),
     );
   }
+
 }

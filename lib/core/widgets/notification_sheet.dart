@@ -6,6 +6,9 @@ import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../../data/models.dart';
 import '../../data/repositories/notification_repository.dart';
+import '../../core/services/session_service.dart';
+import '../../core/providers/navigation_providers.dart';
+
 
 /// Full notification feed sheet — shows up to 50 recent notifications
 /// grouped into "Aujourd'hui" and "Plus tôt" sections.
@@ -193,11 +196,67 @@ class AppNotificationTile extends ConsumerWidget {
       child: Column(
         children: [
           ListTile(
-            onTap: n.read
-                ? null
-                : () {
-                    ref.read(notificationRepositoryProvider)?.markRead(n.id);
-                  },
+            onTap: () {
+              if (!n.read) {
+                ref.read(notificationRepositoryProvider)?.markRead(n.id);
+              }
+              Navigator.of(context).pop();
+
+              final session = ref.read(sessionProvider);
+              final isBoss = session?.role == UserRole.boss;
+
+              if (isBoss) {
+                final bossNav = ref.read(bossNavProvider.notifier);
+                switch (n.type) {
+                  case 'new_vehicles':
+                    bossNav.selectTab(1); // Navires
+                    break;
+                  case 'urgent_flag':
+                    bossNav.selectTab(0); // Dashboard
+                    break;
+                  case 'reserve_matched':
+                    bossNav.selectTab(0); // Dashboard
+                    break;
+                  case 'vehicle_done':
+                    bossNav.selectTab(0); // Dashboard
+                    break;
+                  case 'inspection_submitted':
+                    bossNav.selectTab(5); // Rapports
+                    break;
+                  case 'member_joined':
+                    bossNav.selectTab(4); // Équipe
+                    break;
+                  default:
+                    bossNav.selectTab(0);
+                }
+              } else {
+                final employeeNav = ref.read(employeeNavProvider.notifier);
+                final vin = n.data['vin'] as String?;
+                final vesselId = n.data['vessel_id'] as String?;
+                switch (n.type) {
+                  case 'new_vehicles':
+                    employeeNav.selectTab(1, vesselFilterId: vesselId); // Search tab, filtering by vessel
+                    break;
+                  case 'urgent_flag':
+                    employeeNav.selectTab(1, searchQuery: vin); // Search tab, filtering by VIN
+                    break;
+                  case 'reserve_matched':
+                    employeeNav.selectTab(4); // Ma Réserve tab
+                    break;
+                  case 'vehicle_done':
+                    employeeNav.selectTab(1, searchQuery: vin); // Search tab, filtering by VIN
+                    break;
+                  case 'inspection_submitted':
+                    employeeNav.selectTab(5); // Historique tab
+                    break;
+                  case 'member_joined':
+                    employeeNav.selectTab(0); // Accueil
+                    break;
+                  default:
+                    employeeNav.selectTab(0);
+                }
+              }
+            },
             contentPadding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.xl, vertical: 4),
             leading: _typeIcon(n.type),

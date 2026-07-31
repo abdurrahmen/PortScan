@@ -42,33 +42,37 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     var displayed = allVehicles;
 
     // Vessel filter
-    if (_filters.vesselId != null) {
-      displayed = displayed.where((v) => v.vesselId == _filters.vesselId).toList();
+    if (_filters.vesselIds.isNotEmpty) {
+      displayed = displayed.where((v) => _filters.vesselIds.contains(v.vesselId)).toList();
     }
 
     // Category filter
-    if (_filters.categoryId != null) {
-      displayed = displayed.where((v) => v.categoryId == _filters.categoryId).toList();
+    if (_filters.categoryIds.isNotEmpty) {
+      displayed = displayed.where((v) => _filters.categoryIds.contains(v.categoryId)).toList();
     }
 
     // Transitaire filter
-    if (_filters.transitaire != null) {
-      if (_filters.transitaire == 'NON_ASSIGNE') {
-        displayed = displayed.where((v) => v.transiteur == null || v.transiteur!.trim().isEmpty).toList();
-      } else {
-        displayed = displayed.where((v) =>
-            v.transiteur != null &&
-            v.transiteur!.toLowerCase().contains(_filters.transitaire!.toLowerCase())).toList();
-      }
+    if (_filters.transitaires.isNotEmpty) {
+      displayed = displayed.where((v) {
+        return _filters.transitaires.any((t) {
+          if (t == 'NON_ASSIGNE') {
+            return v.transiteur == null || v.transiteur!.trim().isEmpty;
+          } else {
+            return v.transiteur != null && v.transiteur!.toLowerCase().contains(t.toLowerCase());
+          }
+        });
+      }).toList();
     }
 
     // Status filter
-    if (_filters.statusIndex == 1) {
-      displayed = displayed.where((v) => v.status == VehicleStatus.enAttente).toList();
-    } else if (_filters.statusIndex == 2) {
-      displayed = displayed.where((v) => v.status == VehicleStatus.trouve).toList();
-    } else if (_filters.statusIndex == 3) {
-      displayed = displayed.where((v) => v.status == VehicleStatus.fait).toList();
+    if (_filters.statuses.isNotEmpty) {
+      displayed = displayed.where((v) {
+        int idx = 0;
+        if (v.status == VehicleStatus.enAttente) idx = 1;
+        else if (v.status == VehicleStatus.trouve) idx = 2;
+        else if (v.status == VehicleStatus.fait) idx = 3;
+        return _filters.statuses.contains(idx);
+      }).toList();
     }
 
     // Text search
@@ -115,33 +119,83 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   void _removeFilter(String key) {
     setState(() {
-      switch (key) {
-        case 'status':
-          _filters = _filters.copyWith(statusIndex: 0);
-          break;
-        case 'vessel':
-          _filters = _filters.copyWith(vesselId: () => null);
-          break;
-        case 'category':
-          _filters = _filters.copyWith(categoryId: () => null);
-          break;
-        case 'transitaire':
-          _filters = _filters.copyWith(transitaire: () => null);
-          break;
+      if (key.startsWith('status_')) {
+        final val = int.tryParse(key.substring(7));
+        if (val != null) {
+          _filters = _filters.copyWith(statuses: _filters.statuses.difference({val}));
+        }
+      } else if (key.startsWith('vessel_')) {
+        final val = key.substring(7);
+        _filters = _filters.copyWith(vesselIds: _filters.vesselIds.difference({val}));
+      } else if (key.startsWith('category_')) {
+        final val = key.substring(9);
+        _filters = _filters.copyWith(categoryIds: _filters.categoryIds.difference({val}));
+      } else if (key.startsWith('transitaire_')) {
+        final val = key.substring(12);
+        _filters = _filters.copyWith(transitaires: _filters.transitaires.difference({val}));
       }
     });
+  }
+
+  void _toggleStatusInline(int statusIndex) {
+    setState(() {
+      final newStatuses = Set<int>.from(_filters.statuses);
+      if (newStatuses.contains(statusIndex)) {
+        newStatuses.remove(statusIndex);
+      } else {
+        newStatuses.add(statusIndex);
+      }
+      _filters = _filters.copyWith(statuses: newStatuses);
+    });
+  }
+
+  Widget _buildInlineFilterChip({
+    required String label,
+    required bool isActive,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: isActive ? AppColors.primaryLight : Colors.white,
+          border: Border.all(color: isActive ? AppColors.primary : AppColors.border),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: AppTypography.body13.copyWith(
+              color: isActive ? AppColors.primary : AppColors.textPrimary,
+              fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     // Handle navigation prefilter from home page
     final navState = ref.watch(employeeNavProvider);
-    if (navState.searchFilterIndex != null || navState.vesselFilterId != null) {
-      if (navState.searchFilterIndex != null) {
-        _filters = _filters.copyWith(statusIndex: navState.searchFilterIndex);
+    if (navState.searchFilterIndex != null || navState.vesselFilterId != null || navState.searchQuery != null) {
+      Set<int> newStatuses = Set.from(_filters.statuses);
+      if (navState.searchFilterIndex != null && navState.searchFilterIndex != 0) {
+        newStatuses.add(navState.searchFilterIndex!);
       }
+      Set<String> newVessels = Set.from(_filters.vesselIds);
       if (navState.vesselFilterId != null) {
-        _filters = _filters.copyWith(vesselId: () => navState.vesselFilterId);
+        newVessels.add(navState.vesselFilterId!);
+      }
+      _filters = _filters.copyWith(
+        statuses: newStatuses,
+        vesselIds: newVessels,
+      );
+      if (navState.searchQuery != null) {
+        _searchCtrl.text = navState.searchQuery!;
       }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         ref.read(employeeNavProvider.notifier).clearSearchFilter();
@@ -218,22 +272,61 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       ],
                     ),
 
-                    // Active filter chips
-                    if (activeFilters.isNotEmpty)
+                    const SizedBox(height: 12),
+                    // Inline status filter chips
+                    SizedBox(
+                      height: 36,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _buildInlineFilterChip(
+                            label: 'Tous',
+                            isActive: _filters.statuses.isEmpty,
+                            onTap: () => setState(() {
+                              _filters = _filters.copyWith(statuses: const {});
+                            }),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildInlineFilterChip(
+                            label: 'En attente',
+                            isActive: _filters.statuses.contains(1),
+                            onTap: () => _toggleStatusInline(1),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildInlineFilterChip(
+                            label: 'Trouvés',
+                            isActive: _filters.statuses.contains(2),
+                            onTap: () => _toggleStatusInline(2),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildInlineFilterChip(
+                            label: 'Faits',
+                            isActive: _filters.statuses.contains(3),
+                            onTap: () => _toggleStatusInline(3),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Active filter chips (vessels/categories/transitaires)
+                    if (activeFilters.where((f) => !f.key.startsWith('status_')).isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(top: 10),
+                        padding: const EdgeInsets.only(top: 12),
                         child: Wrap(
                           spacing: 8,
                           runSpacing: 8,
-                          children: activeFilters.map((f) => Chip(
-                            label: Text(f.label, style: AppTypography.body12),
-                            backgroundColor: AppColors.primaryLight,
-                            deleteIcon: const Icon(LucideIcons.x, size: 14),
-                            onDeleted: () => _removeFilter(f.key),
-                            side: BorderSide.none,
-                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity.compact,
-                          )).toList(),
+                          children: activeFilters
+                              .where((f) => !f.key.startsWith('status_'))
+                              .map((f) => Chip(
+                                label: Text(f.label, style: AppTypography.body12),
+                                backgroundColor: AppColors.primaryLight,
+                                deleteIcon: const Icon(LucideIcons.x, size: 14),
+                                onDeleted: () => _removeFilter(f.key),
+                                side: BorderSide.none,
+                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: VisualDensity.compact,
+                              ))
+                              .toList(),
                         ),
                       ),
 

@@ -98,7 +98,7 @@ class _BadgeCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = count > 99 ? '99+' : count.toString();
+    final label = count > 9 ? '+9' : count.toString();
     return Container(
       constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
       padding: const EdgeInsets.symmetric(horizontal: 3),

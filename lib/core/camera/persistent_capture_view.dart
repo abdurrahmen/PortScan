@@ -194,16 +194,28 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
       children: [
         // Camera Preview
         ClipRect(
-          child: FittedBox(
-            fit: BoxFit.cover,
-            child: SizedBox(
-              width: MediaQuery.of(context).size.width,
-              height: MediaQuery.of(context).size.width *
-                  _cameraCtrl!.value.aspectRatio,
-              child: CameraPreview(_cameraCtrl!),
-            ),
+          child: Builder(
+            builder: (context) {
+              final size = MediaQuery.of(context).size;
+              final deviceRatio = size.width / size.height;
+              final cameraRatio = _cameraCtrl!.value.aspectRatio;
+
+              // Scale to cover the entire screen without stretching
+              final scale = cameraRatio / deviceRatio;
+
+              return Transform.scale(
+                scale: scale,
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: cameraRatio,
+                    child: CameraPreview(_cameraCtrl!),
+                  ),
+                ),
+              );
+            },
           ),
         ),
+
 
         // Top HUD (flash, back)
         _buildTopHud(),

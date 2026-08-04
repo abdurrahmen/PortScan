@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../theme/app_colors.dart';
 import '../services/vin_ocr_service.dart';
 import 'capture_session_config.dart';
+import 'full_screen_camera_preview.dart';
 
 /// Shared, full-screen persistent camera widget used by both Rapid Capture
 /// and Structured Inspection flows.  Behaviour is driven entirely by the
@@ -193,29 +194,35 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
       fit: StackFit.expand,
       children: [
         // Camera Preview
-        ClipRect(
-          child: Builder(
-            builder: (context) {
-              final size = MediaQuery.of(context).size;
-              final deviceRatio = size.width / size.height;
-              final cameraRatio = _cameraCtrl!.value.aspectRatio;
-
-              // Scale to cover the entire screen without stretching
-              final scale = cameraRatio / deviceRatio;
-
-              return Transform.scale(
-                scale: scale,
-                child: Center(
-                  child: AspectRatio(
-                    aspectRatio: cameraRatio,
-                    child: CameraPreview(_cameraCtrl!),
-                  ),
-                ),
-              );
-            },
-          ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            debugPrint('[CAMERA DEBUG] Stack constraints: ${constraints.maxWidth} x ${constraints.maxHeight}');
+            return FullScreenCameraPreview(controller: _cameraCtrl!);
+          },
         ),
 
+        // TEMPORARY DEBUG OVERLAY — remove once the fix is confirmed working
+        Positioned(
+          top: 100,
+          left: 10,
+          child: Container(
+            color: Colors.black87,
+            padding: const EdgeInsets.all(8),
+            child: Builder(
+              builder: (context) {
+                final screenSize = MediaQuery.of(context).size;
+                final ctrl = _cameraCtrl!;
+                return Text(
+                  'Controller AR: ${ctrl.value.aspectRatio.toStringAsFixed(3)}\n'
+                  'Preview size: ${ctrl.value.previewSize}\n'
+                  'Screen size: ${screenSize.width.toStringAsFixed(0)} x ${screenSize.height.toStringAsFixed(0)}\n'
+                  'Screen AR: ${(screenSize.width / screenSize.height).toStringAsFixed(3)}',
+                  style: const TextStyle(color: Colors.yellow, fontSize: 11, fontFamily: 'monospace'),
+                );
+              },
+            ),
+          ),
+        ),
 
         // Top HUD (flash, back)
         _buildTopHud(),

@@ -180,6 +180,20 @@ class UploadQueueWorker {
     }
   }
 
+  Future<void> retryFailed() async {
+    await (db.update(db.pendingPhotoUploads)
+          ..where((t) => t.status.equals('failed')))
+        .write(const PendingPhotoUploadsCompanion(status: Value('pending')));
+    processQueue();
+  }
+
+  Future<void> retrySingle(String id) async {
+    await (db.update(db.pendingPhotoUploads)
+          ..where((t) => t.id.equals(id)))
+        .write(const PendingPhotoUploadsCompanion(status: Value('pending')));
+    processQueue();
+  }
+
   Future<void> _updatePhotosArray(String reserveEntryId, String url, int index) async {
     await supabase.rpc(
       'append_reserve_photo',

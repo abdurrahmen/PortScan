@@ -309,4 +309,40 @@ Quota varies — displayed in Settings as "selon votre quota Google AI Studio".
 - Increased the tap target sizes for the photo delete overlay 'x' buttons in `RapidCaptureScreen` and `NewInspectionPage`.
 - Set `clipBehavior: Clip.none` on the stack and wrapped the interactive gesture detector with a `44x44` transparent bounding box with `behavior: HitTestBehavior.opaque`.
 
+## 12. VIN Extraction Format Coverage + Vessel Deduplication (completed: 2026-07-31)
+
+### Gemini Prompt Rewrite
+- **Comprehensive VIN label coverage**: Prompt now recognizes `VIN NO.`, `SERIAL NO./ENGINE NO.`, `Chassis No.`, `Chassis Number`, `CHASSIS` (column header), and `Manufacturer's No.` formats.
+- **Document type recognition**: Handles Bill of Lading, individual export certificates (no vessel field — outputs `null`), and commercial invoices/packing lists.
+- **Vessel name normalization**: Strict rules convert `NAME/NUMBER` slash format to canonical `NAME V.NUMBER`, preserve MV/SS prefixes, output `null` when no vessel is present.
+- **Negative list**: Explicitly tells Gemini to ignore passport numbers, license plates, insurance numbers, legal boilerplate text.
+
+### vin_type Field
+- **Schema**: Added `vin_type` enum (`standard` / `non_standard`) to Gemini response schema as a required field.
+- **Model**: Added `vinType` field to `ExtractedVehicle` in `import_models.dart`.
+- **Review screen**: Non-standard identifiers (e.g., 9-character manufacturer serials from forklift invoices) display an amber banner "Numéro de série non standard — saisie manuelle requise" and are auto-deselected with disabled checkboxes. They are excluded from bulk import since they cannot satisfy the `vehicles.vin` 17-character constraint.
+
+### Vessel Deduplication
+- **SQL**: Created `db_vessel_dedup.sql` — enables `pg_trgm` extension and creates `find_matching_vessel(p_company_id, p_candidate_name)` function.
+- **Two-stage matching**: Stage 1 normalizes both candidate and existing names (strips MV/SS prefixes, punctuation, collapses whitespace) for exact match. Stage 2 uses trigram `similarity() > 0.6` for OCR/typo variance.
+- **Import flow**: `importSelected()` now calls `find_matching_vessel` RPC before any vessel upsert. Falls back to direct upsert only if no fuzzy match exists.
+
+### Supabase Migration Required
+Run `db_vessel_dedup.sql` in Supabase SQL Editor before using the updated import flow.
+
+### Open Decision Point
+Equipment with non-standard serial numbers (forklifts, construction machinery) requires a decision from the boss on how to handle them — either extend the VIN column to accept variable-length identifiers or require manual data entry through a separate workflow.
+
+## 13. Camera Stretch Re-fix & Sync Status UI (completed: 2026-08-01)
+
+### Camera Stretch Re-fix
+- **[NEW]** `FullScreenCameraPreview` widget wrap using `LayoutBuilder` + `FittedBox(fit: BoxFit.cover)` scale-to-fill strategy for correctly proportioned aspect ratios.
+- **Wired** into `PersistentCaptureView` replacing direct `CameraPreview` rendering to guarantee letterbox-free viewing on all screen sizes.
+
+### Sync Status UI & DB Hook Verification
+- **Verified** that the database function `append_reserve_photo` was missing on the live DB despite being in `supabase_schema.sql` (migration needs execution).
+- **Added** `retryFailed` and `retrySingle` methods to `UploadQueueWorker` to trigger immediate manual item sync.
+- **Created** `syncStatusProvider` and `failedUploadItemsProvider` in `lib/core/providers/sync_status_provider.dart` to watch local Drift DB.
+- **Created** `SyncStatusPill` and added it to headers/app bars of `RapidCaptureScreen`, `MyReservePage`, and `LaReservePage`.
+- **Created** `SyncStatusScreen` for detailed upload status lists and manual retries.
 

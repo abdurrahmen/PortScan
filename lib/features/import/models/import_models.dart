@@ -89,6 +89,7 @@ bool looksLikeGarbageModelCode(String? text) {
 
 class ExtractedVehicle {
   String? vin;
+  String vinType; // 'standard' (17-char VIN) or 'non_standard' (equipment serial)
   String? vessel;
   String? model;
   String? transiteur;
@@ -102,6 +103,7 @@ class ExtractedVehicle {
 
   ExtractedVehicle({
     this.vin,
+    this.vinType = 'standard',
     this.vessel,
     this.model,
     this.transiteur,
@@ -117,21 +119,26 @@ class ExtractedVehicle {
   factory ExtractedVehicle.fromJson(Map<String, dynamic> json, String sourceFileName) {
     final rawModel = json['model'] as String?;
     final cleanModel = looksLikeGarbageModelCode(rawModel) ? null : rawModel;
+    final vinType = json['vin_type'] as String? ?? 'standard';
 
     return ExtractedVehicle(
       vin: json['vin'],
+      vinType: vinType,
       vessel: json['vessel'],
       model: cleanModel,
       transiteur: json['transiteur'],
       suggestedCategory: json['suggested_category'],
       type: json['type'] ?? 'recente',
       sourceFileName: sourceFileName,
+      // Non-standard identifiers are auto-deselected
+      selected: vinType != 'non_standard',
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       'vin': vin,
+      'vin_type': vinType,
       'vessel': vessel,
       'model': model,
       'transiteur': transiteur,

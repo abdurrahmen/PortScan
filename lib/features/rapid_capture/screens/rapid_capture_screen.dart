@@ -6,6 +6,7 @@ import '../../../core/camera/capture_session_config.dart';
 import '../../../core/camera/persistent_capture_view.dart';
 import '../../../core/services/session_service.dart';
 import '../../../data/repositories/reserve_repository.dart';
+import '../../../core/widgets/sync_status_pill.dart';
 
 /// Persistent, full-screen camera interface for rapid bulk pre-capture.
 /// Photos are compressed and queued locally; the UploadQueueWorker syncs
@@ -112,6 +113,8 @@ class _RapidCaptureScreenState extends ConsumerState<RapidCaptureScreen> {
                       ),
                     ),
                     const Spacer(),
+                    const SyncStatusPill(),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),

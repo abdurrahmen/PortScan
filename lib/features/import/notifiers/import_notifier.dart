@@ -640,29 +640,49 @@ class ImportNotifier extends StateNotifier<ImportState> {
       try {
         final vin = vehicle.vin;
         if (vin == null || vin.length != 17) continue;
+        // Skip non-standard identifiers (equipment serials) that can't satisfy the 17-char constraint
+        if (vehicle.vinType == 'non_standard') continue;
 
         final vesselName = (vehicle.vessel?.trim().isNotEmpty == true)
             ? vehicle.vessel!.trim()
             : 'Import ${DateTime.now().toLocal().toString().substring(0, 10)}';
 
         String? vesselId;
-        try {
-          final vesselResponse = await supabase
-              .from('vessels')
-              .upsert(
-                {
-                  'company_id': companyId,
-                  'name': vesselName,
-                  'source': 'ai_import',
-                  'status': 'active',
-                },
-                onConflict: 'company_id,name',
-              )
-              .select('id')
-              .maybeSingle();
-          vesselId = vesselResponse?['id'] as String?;
-        } catch (_) {}
 
+        // Stage 1: Try fuzzy match against existing vessels
+        try {
+          final matchResult = await supabase.rpc('find_matching_vessel', params: {
+            'p_company_id': companyId,
+            'p_candidate_name': vesselName,
+          });
+          if (matchResult != null) {
+            vesselId = matchResult as String;
+          }
+        } catch (e) {
+          if (kDebugMode) debugPrint('[IMPORT] find_matching_vessel RPC failed: $e — falling back to upsert');
+        }
+
+        // Stage 2: If no fuzzy match, try direct upsert
+        if (vesselId == null) {
+          try {
+            final vesselResponse = await supabase
+                .from('vessels')
+                .upsert(
+                  {
+                    'company_id': companyId,
+                    'name': vesselName,
+                    'source': 'ai_import',
+                    'status': 'active',
+                  },
+                  onConflict: 'company_id,name',
+                )
+                .select('id')
+                .maybeSingle();
+            vesselId = vesselResponse?['id'] as String?;
+          } catch (_) {}
+        }
+
+        // Stage 3: Final fallback — look up by exact name
         if (vesselId == null) {
           final existing = await supabase
               .from('vessels')

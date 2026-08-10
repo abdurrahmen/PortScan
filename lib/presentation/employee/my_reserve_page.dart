@@ -13,6 +13,7 @@ import '../../core/widgets/vehicle_list_row.dart';
 import '../../data/models.dart';
 import '../../core/services/session_service.dart';
 import '../../data/repositories/reserve_repository.dart';
+import '../../core/widgets/sync_status_pill.dart';
 
 class MyReservePage extends ConsumerStatefulWidget {
   const MyReservePage({super.key});
@@ -64,7 +65,12 @@ class _MyReservePageState extends ConsumerState<MyReservePage> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const PSAppBar(title: 'Ma réserve'),
+      appBar: const PSAppBar(
+        title: 'Ma réserve',
+        actions: [
+          SyncStatusPill(),
+        ],
+      ),
       body: Column(
         children: [
           // Filters

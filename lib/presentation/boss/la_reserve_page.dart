@@ -15,6 +15,7 @@ import '../../data/models.dart';
 import '../../data/repositories/reserve_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/vehicle_repository.dart';
+import '../../core/widgets/sync_status_pill.dart';
 
 class LaReservePage extends ConsumerStatefulWidget {
   const LaReservePage({super.key});
@@ -67,6 +68,7 @@ class _LaReservePageState extends ConsumerState<LaReservePage> {
       appBar: PSAppBar(
         title: 'La Réserve',
         actions: [
+          const SyncStatusPill(),
           IconButton(icon: const Icon(LucideIcons.share2), onPressed: () {}),
         ],
       ),

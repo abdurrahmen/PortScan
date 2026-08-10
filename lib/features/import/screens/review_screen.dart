@@ -458,7 +458,7 @@ class _VehicleCard extends ConsumerWidget {
               children: [
                 Checkbox(
                   value: vehicle.selected,
-                  onChanged: (v) => onToggle(),
+                  onChanged: vehicle.vinType == 'non_standard' ? null : (v) => onToggle(),
                   activeColor: AppColors.primary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
                 ),
@@ -505,21 +505,43 @@ class _VehicleCard extends ConsumerWidget {
               ],
             ),
           ),
-          if (vehicle.reserveMatched || isInvalid || vehicle.alreadyExists)
+          if (vehicle.reserveMatched || isInvalid || vehicle.alreadyExists || vehicle.vinType == 'non_standard')
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
                 color: AppColors.border.withOpacity(0.3),
                 borderRadius: const BorderRadius.only(bottomLeft: Radius.circular(11), bottomRight: Radius.circular(11)),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (vehicle.reserveMatched)
-                    _buildStatusTag('Déjà en réserve', AppColors.success, LucideIcons.checkCheck),
-                  if (isInvalid)
-                    _buildStatusTag('VIN Invalide', AppColors.error, LucideIcons.alertTriangle),
-                  if (vehicle.alreadyExists)
-                    _buildStatusTag('Déjà importé', AppColors.error, LucideIcons.copy),
+                  Row(
+                    children: [
+                      if (vehicle.reserveMatched)
+                        _buildStatusTag('Déjà en réserve', AppColors.success, LucideIcons.checkCheck),
+                      if (isInvalid)
+                        _buildStatusTag('VIN Invalide', AppColors.error, LucideIcons.alertTriangle),
+                      if (vehicle.alreadyExists)
+                        _buildStatusTag('Déjà importé', AppColors.error, LucideIcons.copy),
+                      if (vehicle.vinType == 'non_standard')
+                        _buildStatusTag('ID non standard (${vehicle.vin?.length ?? 0} car.)', const Color(0xFF92400E), LucideIcons.alertTriangle),
+                    ],
+                  ),
+                  if (vehicle.vinType == 'non_standard')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'Numéro de série non standard — saisie manuelle requise',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

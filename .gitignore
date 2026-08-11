@@ -37,7 +37,7 @@ migrate_working_dir/
 .env.local
 PROJECT_STATE.md
 *.sql
-*.md
+# *.md
 
 prompt_may_need.md
 

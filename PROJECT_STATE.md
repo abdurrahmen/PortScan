@@ -25,6 +25,9 @@ The app experienced a silent initialization hang on Web and Android. Fixed via:
 2. **Supabase Compatibility**: Pinned `supabase_flutter` to version **2.14.1**.
 3. **Error Boundaries**: Implemented `runZonedGuarded` and `FlutterError.onError` in `main.dart`.
 
+### Core Library Desugaring for Android Release (Resolved 2026-08-15)
+Added `coreLibraryDesugaringEnabled true` and `com.android.tools:desugar_jdk_libs:2.0.4` dependency in `android/app/build.gradle` to fulfill `flutter_local_notifications` requirement during `flutter build apk --release`.
+
 ## 3. Data Flow
 - **Mode**: **Supabase backend** — all production screens read/write via Supabase repositories.
 - **Mock data**: `lib/data/mock_data.dart` retained for widget tests only.

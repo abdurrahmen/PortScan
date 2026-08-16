@@ -8,6 +8,16 @@ allprojects {
 rootProject.buildDir = "../build"
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
+    afterEvaluate {
+        if (it.hasProperty("android")) {
+            it.android {
+                if (namespace == null) {
+                    namespace it.group
+                }
+                compileSdk 36
+            }
+        }
+    }
 }
 subprojects {
     project.evaluationDependsOn(":app")

@@ -53,3 +53,9 @@ final failedUploadItemsProvider = StreamProvider<List<PendingPhotoUpload>>((ref)
   final db = ref.watch(localDatabaseProvider);
   return (db.select(db.pendingPhotoUploads)..where((t) => t.status.equals('failed'))).watch();
 });
+
+final uploadingItemsProvider = StreamProvider<List<PendingPhotoUpload>>((ref) {
+  final db = ref.watch(localDatabaseProvider);
+  return (db.select(db.pendingPhotoUploads)..where((t) => t.status.equals('uploading'))).watch();
+});
+

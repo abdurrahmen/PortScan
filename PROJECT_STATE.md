@@ -37,3 +37,13 @@ Added `coreLibraryDesugaringEnabled true` and `com.android.tools:desugar_jdk_lib
 - Schema & migrations up to date with SQL scripts (`db_fresh_schema.sql`, `db_migration_notifications.sql`, `db_notification_triggers_only.sql`, `db_vessel_dedup.sql`).
 - Diagnostic report created for push notifications (`push_notification_diagnostic.md`).
 - Codebase finalized, synchronized, and prepared for release.
+
+### Upload Queue Hang — "En cours d'envoi" Forever (Resolved 2026-08-16)
+**Root cause**: `_uploadItem` in `upload_queue_worker.dart` had zero timeouts on any `await` — Supabase `storage.upload()`, `supabase.rpc()`, and `FlutterImageCompress.compressAndGetFile()` could all hang indefinitely. When "Tout réessayer" reset items to `pending`, the worker re-entered `_uploadItem`, set status to `uploading`, and hit the same timeout-less await. No recovery mechanism existed for items stuck in `uploading` status (e.g., from app kill mid-upload).
+
+**Fix applied**:
+1. Added `.timeout(30s)` to image compression and Storage upload, `.timeout(15s)` to RPC call, `.timeout(60s)` outer safety-net per item.
+2. Added `errorMessage` and `lastAttemptAt` columns to local Drift table (schema v1→v2 migration).
+3. Catch blocks now persist real exception text; Sync Status screen displays it instead of bare "échec".
+4. `_recoverStaleUploads()` resets any item stuck in `'uploading'` for >2 min back to `'pending'` — runs on worker start and each drain pass.
+

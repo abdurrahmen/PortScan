@@ -61,6 +61,17 @@ class $PendingPhotoUploadsTable extends PendingPhotoUploads
     requiredDuringInsert: false,
     defaultValue: const Constant('pending'),
   );
+  static const VerificationMeta _errorMessageMeta = const VerificationMeta(
+    'errorMessage',
+  );
+  @override
+  late final GeneratedColumn<String> errorMessage = GeneratedColumn<String>(
+    'error_message',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -73,6 +84,18 @@ class $PendingPhotoUploadsTable extends PendingPhotoUploads
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
+  static const VerificationMeta _lastAttemptAtMeta = const VerificationMeta(
+    'lastAttemptAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastAttemptAt =
+      GeneratedColumn<DateTime>(
+        'last_attempt_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -80,7 +103,9 @@ class $PendingPhotoUploadsTable extends PendingPhotoUploads
     localFilePath,
     photoIndex,
     status,
+    errorMessage,
     createdAt,
+    lastAttemptAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -135,10 +160,28 @@ class $PendingPhotoUploadsTable extends PendingPhotoUploads
         status.isAcceptableOrUnknown(data['status']!, _statusMeta),
       );
     }
+    if (data.containsKey('error_message')) {
+      context.handle(
+        _errorMessageMeta,
+        errorMessage.isAcceptableOrUnknown(
+          data['error_message']!,
+          _errorMessageMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('last_attempt_at')) {
+      context.handle(
+        _lastAttemptAtMeta,
+        lastAttemptAt.isAcceptableOrUnknown(
+          data['last_attempt_at']!,
+          _lastAttemptAtMeta,
+        ),
       );
     }
     return context;
@@ -170,10 +213,18 @@ class $PendingPhotoUploadsTable extends PendingPhotoUploads
         DriftSqlType.string,
         data['${effectivePrefix}status'],
       )!,
+      errorMessage: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error_message'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      lastAttemptAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_attempt_at'],
+      ),
     );
   }
 
@@ -190,14 +241,18 @@ class PendingPhotoUpload extends DataClass
   final String localFilePath;
   final int photoIndex;
   final String status;
+  final String? errorMessage;
   final DateTime createdAt;
+  final DateTime? lastAttemptAt;
   const PendingPhotoUpload({
     required this.id,
     required this.reserveEntryId,
     required this.localFilePath,
     required this.photoIndex,
     required this.status,
+    this.errorMessage,
     required this.createdAt,
+    this.lastAttemptAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -207,7 +262,13 @@ class PendingPhotoUpload extends DataClass
     map['local_file_path'] = Variable<String>(localFilePath);
     map['photo_index'] = Variable<int>(photoIndex);
     map['status'] = Variable<String>(status);
+    if (!nullToAbsent || errorMessage != null) {
+      map['error_message'] = Variable<String>(errorMessage);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || lastAttemptAt != null) {
+      map['last_attempt_at'] = Variable<DateTime>(lastAttemptAt);
+    }
     return map;
   }
 
@@ -218,7 +279,13 @@ class PendingPhotoUpload extends DataClass
       localFilePath: Value(localFilePath),
       photoIndex: Value(photoIndex),
       status: Value(status),
+      errorMessage: errorMessage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorMessage),
       createdAt: Value(createdAt),
+      lastAttemptAt: lastAttemptAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastAttemptAt),
     );
   }
 
@@ -233,7 +300,9 @@ class PendingPhotoUpload extends DataClass
       localFilePath: serializer.fromJson<String>(json['localFilePath']),
       photoIndex: serializer.fromJson<int>(json['photoIndex']),
       status: serializer.fromJson<String>(json['status']),
+      errorMessage: serializer.fromJson<String?>(json['errorMessage']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      lastAttemptAt: serializer.fromJson<DateTime?>(json['lastAttemptAt']),
     );
   }
   @override
@@ -245,7 +314,9 @@ class PendingPhotoUpload extends DataClass
       'localFilePath': serializer.toJson<String>(localFilePath),
       'photoIndex': serializer.toJson<int>(photoIndex),
       'status': serializer.toJson<String>(status),
+      'errorMessage': serializer.toJson<String?>(errorMessage),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'lastAttemptAt': serializer.toJson<DateTime?>(lastAttemptAt),
     };
   }
 
@@ -255,14 +326,20 @@ class PendingPhotoUpload extends DataClass
     String? localFilePath,
     int? photoIndex,
     String? status,
+    Value<String?> errorMessage = const Value.absent(),
     DateTime? createdAt,
+    Value<DateTime?> lastAttemptAt = const Value.absent(),
   }) => PendingPhotoUpload(
     id: id ?? this.id,
     reserveEntryId: reserveEntryId ?? this.reserveEntryId,
     localFilePath: localFilePath ?? this.localFilePath,
     photoIndex: photoIndex ?? this.photoIndex,
     status: status ?? this.status,
+    errorMessage: errorMessage.present ? errorMessage.value : this.errorMessage,
     createdAt: createdAt ?? this.createdAt,
+    lastAttemptAt: lastAttemptAt.present
+        ? lastAttemptAt.value
+        : this.lastAttemptAt,
   );
   PendingPhotoUpload copyWithCompanion(PendingPhotoUploadsCompanion data) {
     return PendingPhotoUpload(
@@ -277,7 +354,13 @@ class PendingPhotoUpload extends DataClass
           ? data.photoIndex.value
           : this.photoIndex,
       status: data.status.present ? data.status.value : this.status,
+      errorMessage: data.errorMessage.present
+          ? data.errorMessage.value
+          : this.errorMessage,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      lastAttemptAt: data.lastAttemptAt.present
+          ? data.lastAttemptAt.value
+          : this.lastAttemptAt,
     );
   }
 
@@ -289,7 +372,9 @@ class PendingPhotoUpload extends DataClass
           ..write('localFilePath: $localFilePath, ')
           ..write('photoIndex: $photoIndex, ')
           ..write('status: $status, ')
-          ..write('createdAt: $createdAt')
+          ..write('errorMessage: $errorMessage, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastAttemptAt: $lastAttemptAt')
           ..write(')'))
         .toString();
   }
@@ -301,7 +386,9 @@ class PendingPhotoUpload extends DataClass
     localFilePath,
     photoIndex,
     status,
+    errorMessage,
     createdAt,
+    lastAttemptAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -312,7 +399,9 @@ class PendingPhotoUpload extends DataClass
           other.localFilePath == this.localFilePath &&
           other.photoIndex == this.photoIndex &&
           other.status == this.status &&
-          other.createdAt == this.createdAt);
+          other.errorMessage == this.errorMessage &&
+          other.createdAt == this.createdAt &&
+          other.lastAttemptAt == this.lastAttemptAt);
 }
 
 class PendingPhotoUploadsCompanion extends UpdateCompanion<PendingPhotoUpload> {
@@ -321,7 +410,9 @@ class PendingPhotoUploadsCompanion extends UpdateCompanion<PendingPhotoUpload> {
   final Value<String> localFilePath;
   final Value<int> photoIndex;
   final Value<String> status;
+  final Value<String?> errorMessage;
   final Value<DateTime> createdAt;
+  final Value<DateTime?> lastAttemptAt;
   final Value<int> rowid;
   const PendingPhotoUploadsCompanion({
     this.id = const Value.absent(),
@@ -329,7 +420,9 @@ class PendingPhotoUploadsCompanion extends UpdateCompanion<PendingPhotoUpload> {
     this.localFilePath = const Value.absent(),
     this.photoIndex = const Value.absent(),
     this.status = const Value.absent(),
+    this.errorMessage = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.lastAttemptAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PendingPhotoUploadsCompanion.insert({
@@ -338,7 +431,9 @@ class PendingPhotoUploadsCompanion extends UpdateCompanion<PendingPhotoUpload> {
     required String localFilePath,
     required int photoIndex,
     this.status = const Value.absent(),
+    this.errorMessage = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.lastAttemptAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        reserveEntryId = Value(reserveEntryId),
@@ -350,7 +445,9 @@ class PendingPhotoUploadsCompanion extends UpdateCompanion<PendingPhotoUpload> {
     Expression<String>? localFilePath,
     Expression<int>? photoIndex,
     Expression<String>? status,
+    Expression<String>? errorMessage,
     Expression<DateTime>? createdAt,
+    Expression<DateTime>? lastAttemptAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -359,7 +456,9 @@ class PendingPhotoUploadsCompanion extends UpdateCompanion<PendingPhotoUpload> {
       if (localFilePath != null) 'local_file_path': localFilePath,
       if (photoIndex != null) 'photo_index': photoIndex,
       if (status != null) 'status': status,
+      if (errorMessage != null) 'error_message': errorMessage,
       if (createdAt != null) 'created_at': createdAt,
+      if (lastAttemptAt != null) 'last_attempt_at': lastAttemptAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -370,7 +469,9 @@ class PendingPhotoUploadsCompanion extends UpdateCompanion<PendingPhotoUpload> {
     Value<String>? localFilePath,
     Value<int>? photoIndex,
     Value<String>? status,
+    Value<String?>? errorMessage,
     Value<DateTime>? createdAt,
+    Value<DateTime?>? lastAttemptAt,
     Value<int>? rowid,
   }) {
     return PendingPhotoUploadsCompanion(
@@ -379,7 +480,9 @@ class PendingPhotoUploadsCompanion extends UpdateCompanion<PendingPhotoUpload> {
       localFilePath: localFilePath ?? this.localFilePath,
       photoIndex: photoIndex ?? this.photoIndex,
       status: status ?? this.status,
+      errorMessage: errorMessage ?? this.errorMessage,
       createdAt: createdAt ?? this.createdAt,
+      lastAttemptAt: lastAttemptAt ?? this.lastAttemptAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -402,8 +505,14 @@ class PendingPhotoUploadsCompanion extends UpdateCompanion<PendingPhotoUpload> {
     if (status.present) {
       map['status'] = Variable<String>(status.value);
     }
+    if (errorMessage.present) {
+      map['error_message'] = Variable<String>(errorMessage.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (lastAttemptAt.present) {
+      map['last_attempt_at'] = Variable<DateTime>(lastAttemptAt.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -419,7 +528,9 @@ class PendingPhotoUploadsCompanion extends UpdateCompanion<PendingPhotoUpload> {
           ..write('localFilePath: $localFilePath, ')
           ..write('photoIndex: $photoIndex, ')
           ..write('status: $status, ')
+          ..write('errorMessage: $errorMessage, ')
           ..write('createdAt: $createdAt, ')
+          ..write('lastAttemptAt: $lastAttemptAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -445,7 +556,9 @@ typedef $$PendingPhotoUploadsTableCreateCompanionBuilder =
       required String localFilePath,
       required int photoIndex,
       Value<String> status,
+      Value<String?> errorMessage,
       Value<DateTime> createdAt,
+      Value<DateTime?> lastAttemptAt,
       Value<int> rowid,
     });
 typedef $$PendingPhotoUploadsTableUpdateCompanionBuilder =
@@ -455,7 +568,9 @@ typedef $$PendingPhotoUploadsTableUpdateCompanionBuilder =
       Value<String> localFilePath,
       Value<int> photoIndex,
       Value<String> status,
+      Value<String?> errorMessage,
       Value<DateTime> createdAt,
+      Value<DateTime?> lastAttemptAt,
       Value<int> rowid,
     });
 
@@ -493,8 +608,18 @@ class $$PendingPhotoUploadsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastAttemptAt => $composableBuilder(
+    column: $table.lastAttemptAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -533,8 +658,18 @@ class $$PendingPhotoUploadsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastAttemptAt => $composableBuilder(
+    column: $table.lastAttemptAt,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -569,8 +704,18 @@ class $$PendingPhotoUploadsTableAnnotationComposer
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
 
+  GeneratedColumn<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastAttemptAt => $composableBuilder(
+    column: $table.lastAttemptAt,
+    builder: (column) => column,
+  );
 }
 
 class $$PendingPhotoUploadsTableTableManager
@@ -621,7 +766,9 @@ class $$PendingPhotoUploadsTableTableManager
                 Value<String> localFilePath = const Value.absent(),
                 Value<int> photoIndex = const Value.absent(),
                 Value<String> status = const Value.absent(),
+                Value<String?> errorMessage = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> lastAttemptAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PendingPhotoUploadsCompanion(
                 id: id,
@@ -629,7 +776,9 @@ class $$PendingPhotoUploadsTableTableManager
                 localFilePath: localFilePath,
                 photoIndex: photoIndex,
                 status: status,
+                errorMessage: errorMessage,
                 createdAt: createdAt,
+                lastAttemptAt: lastAttemptAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -639,7 +788,9 @@ class $$PendingPhotoUploadsTableTableManager
                 required String localFilePath,
                 required int photoIndex,
                 Value<String> status = const Value.absent(),
+                Value<String?> errorMessage = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> lastAttemptAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PendingPhotoUploadsCompanion.insert(
                 id: id,
@@ -647,7 +798,9 @@ class $$PendingPhotoUploadsTableTableManager
                 localFilePath: localFilePath,
                 photoIndex: photoIndex,
                 status: status,
+                errorMessage: errorMessage,
                 createdAt: createdAt,
+                lastAttemptAt: lastAttemptAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -41,6 +41,9 @@ class UploadQueueWorker {
   });
 
   void start() {
+    // Recover any items stuck in 'uploading' from a previous session
+    _recoverStaleUploads();
+
     _subscription = db.select(db.pendingPhotoUploads).watch().listen((rows) {
       final hasPending = rows.any((r) => r.status == 'pending' || r.status == 'failed');
       if (hasPending) {
@@ -76,22 +79,67 @@ class UploadQueueWorker {
 
   Future<void> processQueue() => _processQueue();
 
+  /// Reset any item that's been stuck in 'uploading' for more than 2 minutes
+  /// back to 'pending'. This handles app kills mid-upload and pre-existing
+  /// stuck items (the exact scenario from the bug report).
+  Future<void> _recoverStaleUploads() async {
+    try {
+      final staleThreshold = DateTime.now().subtract(const Duration(minutes: 2));
+      final uploadingItems = await (db.select(db.pendingPhotoUploads)
+            ..where((t) => t.status.equals('uploading')))
+          .get();
+
+      for (final item in uploadingItems) {
+        // If lastAttemptAt is null (pre-migration items) or older than threshold, recover
+        if (item.lastAttemptAt == null || item.lastAttemptAt!.isBefore(staleThreshold)) {
+          debugPrint('[UPLOAD] Recovering stale upload: ${item.id}');
+          await (db.update(db.pendingPhotoUploads)
+                ..where((t) => t.id.equals(item.id)))
+              .write(PendingPhotoUploadsCompanion(
+                status: const Value('pending'),
+                errorMessage: const Value('Récupéré après blocage'),
+              ));
+        }
+      }
+    } catch (e) {
+      debugPrint('[UPLOAD] Error recovering stale uploads: $e');
+    }
+  }
+
   Future<void> _processQueue() async {
     if (_isProcessing) return;
     _isProcessing = true;
 
     try {
+      // Recover stale uploads at the start of each drain pass
+      await _recoverStaleUploads();
+
       while (true) {
         final pending = await (db.select(db.pendingPhotoUploads)
-              ..where((t) => t.status.isIn(['pending', 'failed']))
+              ..where((t) => t.status.isIn(['pending']))
               ..limit(5))
             .get();
 
         if (pending.isEmpty) break;
 
-        // Process up to 3 uploads concurrently
+        debugPrint('[UPLOAD] Drain pass processing ${pending.length} items: ${pending.map((i) => "${i.id}(idx:${i.photoIndex})").join(", ")}');
+
+        // Process up to 3 uploads concurrently, each with an outer safety-net timeout
         final batch = pending.take(3).toList();
-        await Future.wait(batch.map((entry) => _uploadItem(entry)));
+        await Future.wait(
+          batch.map((entry) => _uploadItem(entry).timeout(
+            const Duration(seconds: 60),
+            onTimeout: () async {
+              debugPrint('[UPLOAD] Outer safety-net timeout for ${entry.id}');
+              await (db.update(db.pendingPhotoUploads)
+                    ..where((t) => t.id.equals(entry.id)))
+                  .write(PendingPhotoUploadsCompanion(
+                    status: const Value('failed'),
+                    errorMessage: const Value('Timeout global (60s)'),
+                  ));
+            },
+          )),
+        );
 
         // Throttle slightly between batches
         await Future.delayed(const Duration(milliseconds: 500));
@@ -104,22 +152,28 @@ class UploadQueueWorker {
   }
 
   Future<void> _uploadItem(PendingPhotoUpload entry) async {
-    // Update local status to uploading
+    // Mark as uploading and record attempt time
     await (db.update(db.pendingPhotoUploads)
           ..where((t) => t.id.equals(entry.id)))
-        .write(const PendingPhotoUploadsCompanion(status: Value('uploading')));
+        .write(PendingPhotoUploadsCompanion(
+          status: const Value('uploading'),
+          lastAttemptAt: Value(DateTime.now()),
+        ));
 
     try {
       final file = File(entry.localFilePath);
       if (!await file.exists()) {
-        if (kDebugMode) debugPrint('[UPLOAD WORKER] Local file not found: ${entry.localFilePath}');
+        debugPrint('[UPLOAD WORKER] Local file not found: ${entry.localFilePath}');
         await (db.update(db.pendingPhotoUploads)
               ..where((t) => t.id.equals(entry.id)))
-            .write(const PendingPhotoUploadsCompanion(status: Value('failed')));
+            .write(const PendingPhotoUploadsCompanion(
+              status: Value('failed'),
+              errorMessage: Value('Fichier local introuvable'),
+            ));
         return;
       }
 
-      // 1. Compress Image
+      // 1. Compress Image (with timeout)
       final tempDir = await getTemporaryDirectory();
       final targetPath = '${tempDir.path}/compressed_${entry.id}.jpg';
 
@@ -129,7 +183,9 @@ class UploadQueueWorker {
         quality: 75,
         minWidth: 1024,
         minHeight: 1024,
-      );
+      ).timeout(const Duration(seconds: 30), onTimeout: () {
+        throw Exception('Timeout lors de la compression image (30s)');
+      });
 
       if (compressed == null) {
         throw Exception('Compression standard returned null');
@@ -137,7 +193,7 @@ class UploadQueueWorker {
 
       final fileToUpload = File(compressed.path);
 
-      // 2. Upload to Supabase Storage
+      // 2. Upload to Supabase Storage (with timeout)
       final session = ref.read(sessionProvider);
       final companyId = session?.companyId;
       if (companyId == null) {
@@ -149,19 +205,28 @@ class UploadQueueWorker {
 
       await supabase.storage
           .from('inspection-photos')
-          .upload(storagePath, fileToUpload);
+          .upload(storagePath, fileToUpload)
+          .timeout(const Duration(seconds: 30), onTimeout: () {
+            throw Exception('Timeout lors de l\'upload vers Storage (30s)');
+          });
 
       final publicUrl = supabase.storage
           .from('inspection-photos')
           .getPublicUrl(storagePath);
 
-      // 3. Mutate DB photos column
-      await _updatePhotosArray(entry.reserveEntryId, publicUrl, entry.photoIndex);
+      // 3. Mutate DB photos column (with timeout)
+      await _updatePhotosArray(entry.reserveEntryId, publicUrl, entry.photoIndex)
+          .timeout(const Duration(seconds: 15), onTimeout: () {
+            throw Exception('Timeout lors de l\'appel RPC append_reserve_photo (15s)');
+          });
 
       // 4. Mark completed in Drift
       await (db.update(db.pendingPhotoUploads)
             ..where((t) => t.id.equals(entry.id)))
-          .write(const PendingPhotoUploadsCompanion(status: Value('done')));
+          .write(const PendingPhotoUploadsCompanion(
+            status: Value('done'),
+            errorMessage: Value(null),
+          ));
 
       // 5. Cleanup local storage
       try {
@@ -171,26 +236,35 @@ class UploadQueueWorker {
         await file.delete();
       } catch (_) {}
 
-      if (kDebugMode) debugPrint('[UPLOAD WORKER] Upload successful: $publicUrl');
-    } catch (e) {
-      if (kDebugMode) debugPrint('[UPLOAD WORKER] Failed uploading item ${entry.id}: $e');
+      debugPrint('[UPLOAD WORKER] Upload successful: $publicUrl');
+    } catch (e, stackTrace) {
+      debugPrint('[UPLOAD] Failed for ${entry.id}: $e\n$stackTrace');
       await (db.update(db.pendingPhotoUploads)
             ..where((t) => t.id.equals(entry.id)))
-          .write(const PendingPhotoUploadsCompanion(status: Value('failed')));
+          .write(PendingPhotoUploadsCompanion(
+            status: const Value('failed'),
+            errorMessage: Value(e.toString()),
+          ));
     }
   }
 
   Future<void> retryFailed() async {
     await (db.update(db.pendingPhotoUploads)
           ..where((t) => t.status.equals('failed')))
-        .write(const PendingPhotoUploadsCompanion(status: Value('pending')));
+        .write(const PendingPhotoUploadsCompanion(
+          status: Value('pending'),
+          errorMessage: Value(null),
+        ));
     processQueue();
   }
 
   Future<void> retrySingle(String id) async {
     await (db.update(db.pendingPhotoUploads)
           ..where((t) => t.id.equals(id)))
-        .write(const PendingPhotoUploadsCompanion(status: Value('pending')));
+        .write(const PendingPhotoUploadsCompanion(
+          status: Value('pending'),
+          errorMessage: Value(null),
+        ));
     processQueue();
   }
 

@@ -11,6 +11,7 @@ class SyncStatusScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final statusAsync = ref.watch(syncStatusProvider);
     final failedItemsAsync = ref.watch(failedUploadItemsProvider);
+    final uploadingItemsAsync = ref.watch(uploadingItemsProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Statut de synchronisation')),
@@ -22,6 +23,33 @@ class SyncStatusScreen extends ConsumerWidget {
             _StatusRow(label: 'En cours d\'envoi', count: status.uploading, color: const Color(0xFF2563EB)),
             _StatusRow(label: 'Terminés aujourd\'hui', count: status.doneToday, color: const Color(0xFF16A34A)),
             _StatusRow(label: 'Échecs', count: status.failed, color: const Color(0xFFDC2626)),
+
+            // Show uploading items with detail (stuck items section)
+            if (status.uploading > 0) ...[
+              const SizedBox(height: 16),
+              const Text('En cours d\'envoi', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              const SizedBox(height: 8),
+              uploadingItemsAsync.when(
+                data: (items) => Column(
+                  children: items.map((item) => ListTile(
+                    title: Text('Véhicule ${item.reserveEntryId.substring(0, item.reserveEntryId.length > 8 ? 8 : item.reserveEntryId.length)}'),
+                    subtitle: Text(
+                      'Photo ${item.photoIndex} — envoi en cours${item.lastAttemptAt != null ? " (depuis ${_timeSince(item.lastAttemptAt!)})" : ""}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    leading: const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )).toList(),
+                ),
+                loading: () => const CircularProgressIndicator(),
+                error: (err, _) => Text('Erreur: $err'),
+              ),
+            ],
+
+            // Failed items section with real error messages
             if (status.failed > 0) ...[
               const SizedBox(height: 16),
               ElevatedButton(
@@ -37,7 +65,10 @@ class SyncStatusScreen extends ConsumerWidget {
                 data: (items) => Column(
                   children: items.map((item) => ListTile(
                     title: Text('Véhicule ${item.reserveEntryId.substring(0, item.reserveEntryId.length > 8 ? 8 : item.reserveEntryId.length)}'),
-                    subtitle: Text('Photo index ${item.photoIndex} — échec'),
+                    subtitle: Text(
+                      'Photo ${item.photoIndex} — ${item.errorMessage ?? "échec (raison inconnue)"}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
                     trailing: IconButton(
                       icon: const Icon(Icons.refresh, color: Color(0xFF2563EB)),
                       onPressed: () => ref.read(uploadQueueWorkerProvider).retrySingle(item.id),
@@ -54,6 +85,13 @@ class SyncStatusScreen extends ConsumerWidget {
         error: (err, _) => Center(child: Text('Erreur de chargement du statut: $err')),
       ),
     );
+  }
+
+  static String _timeSince(DateTime dt) {
+    final diff = DateTime.now().difference(dt);
+    if (diff.inMinutes < 1) return '< 1 min';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} min';
+    return '${diff.inHours}h ${diff.inMinutes % 60}min';
   }
 }
 

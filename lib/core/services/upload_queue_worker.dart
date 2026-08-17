@@ -79,6 +79,41 @@ class UploadQueueWorker {
 
   Future<void> processQueue() => _processQueue();
 
+  /// Ensure the Supabase session is valid before attempting uploads.
+  /// Proactively refreshes if the token expires within 60 seconds.
+  /// This prevents 403 "row-level security policy" errors during long
+  /// Rapid Capture sessions where the access token expires (~1 hour).
+  Future<void> _ensureValidSession() async {
+    try {
+      final auth = Supabase.instance.client.auth;
+      final session = auth.currentSession;
+
+      if (session == null) {
+        debugPrint('[AUTH] No session — signing in anonymously');
+        await auth.signInAnonymously();
+        return;
+      }
+
+      final expiresAt = session.expiresAt;
+      if (expiresAt != null) {
+        final expiry = DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000);
+        final now = DateTime.now();
+        if (expiry.isBefore(now.add(const Duration(seconds: 60)))) {
+          debugPrint('[AUTH] Session expired/expiring (expires=${expiry.toIso8601String()}, now=${now.toIso8601String()}) — refreshing');
+          try {
+            await auth.refreshSession();
+            debugPrint('[AUTH] Session refreshed successfully');
+          } catch (e) {
+            debugPrint('[AUTH] Refresh failed, re-authenticating: $e');
+            await auth.signInAnonymously();
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[AUTH] Error ensuring valid session: $e');
+    }
+  }
+
   /// Reset any item that's been stuck in 'uploading' for more than 2 minutes
   /// back to 'pending'. This handles app kills mid-upload and pre-existing
   /// stuck items (the exact scenario from the bug report).
@@ -111,6 +146,9 @@ class UploadQueueWorker {
     _isProcessing = true;
 
     try {
+      // Ensure auth token is valid before processing any uploads
+      await _ensureValidSession();
+
       // Recover stale uploads at the start of each drain pass
       await _recoverStaleUploads();
 
@@ -202,6 +240,10 @@ class UploadQueueWorker {
 
       final fileName = '${DateTime.now().millisecondsSinceEpoch}_${entry.reserveEntryId}_${entry.photoIndex}.jpg';
       final storagePath = '$companyId/reserve/$fileName';
+
+      // Auth debug: log session state before each upload
+      final currentSession = Supabase.instance.client.auth.currentSession;
+      debugPrint('[AUTH] Pre-upload: session=${currentSession != null}, expiresAt=${currentSession?.expiresAt}, now=${DateTime.now().millisecondsSinceEpoch ~/ 1000}');
 
       await supabase.storage
           .from('inspection-photos')

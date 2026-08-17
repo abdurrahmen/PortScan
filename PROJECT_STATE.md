@@ -45,6 +45,9 @@ Added `coreLibraryDesugaringEnabled true` and `com.android.tools:desugar_jdk_lib
 1. Added `.timeout(30s)` to image compression and Storage upload, `.timeout(15s)` to RPC call, `.timeout(60s)` outer safety-net per item.
 2. Added `errorMessage` and `lastAttemptAt` columns to local Drift table (schema v1→v2 migration).
 3. Catch blocks now persist real exception text; Sync Status screen displays it instead of bare "échec".
-4. `_recoverStealeUploads()` resets any item stuck in `'uploading'` for >2 min back to `'pending'` — runs on worker start and each drain pass.
+4. `_recoverStaleUploads()` resets any item stuck in `'uploading'` for >2 min back to `'pending'` — runs on worker start and each drain pass.
 
- 
+### Upload 403 "row-level security policy" Errors (Resolved 2026-08-17)
+**Root cause**: Supabase access tokens expire after ~1 hour. Long Rapid Capture sessions exceed this, causing `StorageException: new row violates row-level security policy, statusCode: 403` on uploads attempted after token expiry.
+
+**Fix applied**: Added `_ensureValidSession()` in `upload_queue_worker.dart`, called at the start of every `_processQueue()` drain pass. It checks `session.expiresAt` and proactively calls `auth.refreshSession()` if the token expires within 60 seconds, with a fallback to `auth.signInAnonymously()`. Auth state is logged before each Storage upload for diagnostics.

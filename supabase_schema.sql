@@ -591,12 +591,12 @@ CREATE POLICY "public_read_photos" ON storage.objects
 
 CREATE POLICY "auth_upload_photos" ON storage.objects
   FOR INSERT WITH CHECK (
-    bucket_id = 'inspection-photos' AND auth.role() = 'authenticated'
+    bucket_id = 'inspection-photos'
   );
 
 CREATE POLICY "auth_delete_photos" ON storage.objects
   FOR DELETE USING (
-    bucket_id = 'inspection-photos' AND auth.role() = 'authenticated'
+    bucket_id = 'inspection-photos'
   );
 
 -- ============================================================

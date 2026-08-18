@@ -25,8 +25,8 @@ final inspectionsStreamProvider = StreamProvider<List<Inspection>>((ref) {
 });
 
 abstract class InspectionRepository {
-  Future<List<Inspection>> getInspections();
-  Stream<List<Inspection>> watchInspections();
+  Future<List<Inspection>> getInspections({int limit = 100, int? offset, String? memberId});
+  Stream<List<Inspection>> watchInspections({int limit = 100});
   Future<void> deleteInspection(String id);
   Future<void> addInspection({
     required String? vin,
@@ -42,13 +42,20 @@ abstract class InspectionRepository {
 
 class MockInspectionRepository implements InspectionRepository {
   @override
-  Future<List<Inspection>> getInspections() async {
-    return MockData.inspections;
+  Future<List<Inspection>> getInspections({int limit = 100, int? offset, String? memberId}) async {
+    Iterable<Inspection> list = MockData.inspections;
+    if (memberId != null && memberId.isNotEmpty) {
+      list = list.where((i) => i.memberId == memberId);
+    }
+    if (offset != null) {
+      list = list.skip(offset);
+    }
+    return list.take(limit).toList();
   }
 
   @override
-  Stream<List<Inspection>> watchInspections() {
-    return Stream.value(MockData.inspections);
+  Stream<List<Inspection>> watchInspections({int limit = 100}) {
+    return Stream.value(MockData.inspections.take(limit).toList());
   }
 
   @override
@@ -141,14 +148,23 @@ class SupabaseInspectionRepository implements InspectionRepository {
   }
 
   @override
-  Future<List<Inspection>> getInspections() async {
+  Future<List<Inspection>> getInspections({int limit = 100, int? offset, String? memberId}) async {
     try {
-      final data = await supabase
+      var query = supabase
           .from('inspections')
           .select('*, members(name), vessels(name)')
-          .eq('company_id', companyId)
-          .order('created_at', ascending: false);
+          .eq('company_id', companyId);
 
+      if (memberId != null && memberId.isNotEmpty) {
+        query = query.eq('member_id', memberId);
+      }
+
+      final ordered = query.order('created_at', ascending: false);
+      final paged = offset != null
+          ? ordered.range(offset, offset + limit - 1)
+          : ordered.limit(limit);
+
+      final data = await paged;
       final List<dynamic> list = data as List<dynamic>;
       return list.map((row) => _mapRow(row as Map<String, dynamic>)).toList();
     } on PostgrestException catch (e) {
@@ -159,16 +175,16 @@ class SupabaseInspectionRepository implements InspectionRepository {
   }
 
   @override
-  Stream<List<Inspection>> watchInspections() {
-    // Stream audits inspections and builds joining data
+  Stream<List<Inspection>> watchInspections({int limit = 100}) {
+    // Stream audits inspections with limit and builds joining data
     return supabase
         .from('inspections')
         .stream(primaryKey: ['id'])
         .eq('company_id', companyId)
         .order('created_at', ascending: false)
+        .limit(limit)
         .asyncMap((rows) async {
-          // Stream does not fetch links by default, so we query the full data when there is a change.
-          return await getInspections();
+          return await getInspections(limit: limit);
         });
   }
 

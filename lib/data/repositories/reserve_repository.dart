@@ -34,7 +34,7 @@ abstract class ReserveRepository {
     String? employeeId,
     bool? vinConfirmed,
   });
-  Stream<List<ReserveItem>> watchReserveItems();
+  Stream<List<ReserveItem>> watchReserveItems({int limit = 100});
   Future<void> addReserveItem({
     required String vin,
     required String? model,
@@ -83,8 +83,8 @@ class MockReserveRepository implements ReserveRepository {
   }
 
   @override
-  Stream<List<ReserveItem>> watchReserveItems() {
-    return Stream.value(MockData.reserveItems);
+  Stream<List<ReserveItem>> watchReserveItems({int limit = 100}) {
+    return Stream.value(MockData.reserveItems.take(limit).toList());
   }
 
   @override
@@ -274,13 +274,14 @@ class SupabaseReserveRepository implements ReserveRepository {
   }
 
   @override
-  Stream<List<ReserveItem>> watchReserveItems() {
+  Stream<List<ReserveItem>> watchReserveItems({int limit = 100}) {
     return supabase
         .from('reserve_inspections')
         .stream(primaryKey: ['id'])
         .eq('company_id', companyId)
         .order('created_at', ascending: false)
-        .asyncMap((_) => getReserveItems());
+        .limit(limit)
+        .asyncMap((_) => getReserveItems(limit: limit));
   }
 
   @override

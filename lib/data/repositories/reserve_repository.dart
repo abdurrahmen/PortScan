@@ -299,8 +299,24 @@ class SupabaseReserveRepository implements ReserveRepository {
       final reserveId = _generateUuid();
       final Map<String, String> photoMap = {};
       for (final entry in photoData.entries) {
-        final b64 = base64Encode(Uint8List.fromList(entry.value));
-        photoMap[entry.key] = 'data:image/jpeg;base64,$b64';
+        try {
+          final bytes = Uint8List.fromList(entry.value);
+          final storagePath = '$companyId/reserve/${reserveId}_${entry.key}.jpg';
+          await supabase.storage
+              .from('inspection-photos')
+              .uploadBinary(
+                storagePath,
+                bytes,
+                fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
+              );
+          final publicUrl = supabase.storage
+              .from('inspection-photos')
+              .getPublicUrl(storagePath);
+          photoMap[entry.key] = publicUrl;
+        } catch (_) {
+          final b64 = base64Encode(Uint8List.fromList(entry.value));
+          photoMap[entry.key] = 'data:image/jpeg;base64,$b64';
+        }
       }
 
       await supabase.from('reserve_inspections').insert({

@@ -197,13 +197,27 @@ class SupabaseInspectionRepository implements InspectionRepository {
     try {
       final inspectionId = _generateUuid();
 
-      // Store photos as base64 data URIs directly in the JSONB column.
-      // This avoids Supabase Storage RLS entirely and works offline.
-      // Key format:  { "photo_0": "data:image/jpeg;base64,..." }
+      // Store photos in Supabase Storage instead of base64 in JSONB.
       final Map<String, String> photoMap = {};
       for (var entry in photoData.entries) {
-        final b64 = base64Encode(Uint8List.fromList(entry.value));
-        photoMap[entry.key] = 'data:image/jpeg;base64,$b64';
+        try {
+          final bytes = Uint8List.fromList(entry.value);
+          final storagePath = '$companyId/inspections/${inspectionId}_${entry.key}.jpg';
+          await supabase.storage
+              .from('inspection-photos')
+              .uploadBinary(
+                storagePath,
+                bytes,
+                fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
+              );
+          final publicUrl = supabase.storage
+              .from('inspection-photos')
+              .getPublicUrl(storagePath);
+          photoMap[entry.key] = publicUrl;
+        } catch (_) {
+          final b64 = base64Encode(Uint8List.fromList(entry.value));
+          photoMap[entry.key] = 'data:image/jpeg;base64,$b64';
+        }
       }
 
       await supabase.from('inspections').insert({

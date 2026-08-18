@@ -10,6 +10,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../data/models.dart';
 import '../../../data/repositories/inspection_repository.dart';
 import '../../../data/repositories/vehicle_repository.dart';
+import '../../../core/database/local_database.dart';
+import 'package:drift/drift.dart' show Value;
 
 /// Camera-first inspection screen for a specific vehicle.
 ///
@@ -74,18 +76,54 @@ class _VehicleInspectionCaptureScreenState
       }
 
       // Submit the inspection
-      await inspectionRepo.addInspection(
-        vin: widget.vehicle.vin.isNotEmpty ? widget.vehicle.vin : null,
-        vesselId: widget.vehicle.vesselId.isNotEmpty
-            ? widget.vehicle.vesselId
-            : null,
-        type: widget.vehicle.type,
-        model: widget.vehicle.model,
-        km: null,
-        notes: null,
-        photoData: photoData,
-        memberId: session.memberId,
-      );
+      try {
+        await inspectionRepo.addInspection(
+          vin: widget.vehicle.vin.isNotEmpty ? widget.vehicle.vin : null,
+          vesselId: widget.vehicle.vesselId.isNotEmpty
+              ? widget.vehicle.vesselId
+              : null,
+          type: widget.vehicle.type,
+          model: widget.vehicle.model,
+          km: null,
+          notes: null,
+          photoData: photoData,
+          memberId: session.memberId,
+        );
+      } catch (e) {
+        final errStr = e.toString().toLowerCase();
+        final isNetwork = errStr.contains('réseau') ||
+            errStr.contains('connexion') ||
+            errStr.contains('socket') ||
+            errStr.contains('timeout') ||
+            errStr.contains('failed host lookup');
+        if (isNetwork) {
+          final localDb = ref.read(localDatabaseProvider);
+          final localId = DateTime.now().millisecondsSinceEpoch.toString();
+          for (int i = 0; i < photoPaths.length; i++) {
+            await localDb.into(localDb.pendingPhotoUploads).insert(
+              PendingPhotoUploadsCompanion.insert(
+                id: '${localId}_$i',
+                reserveEntryId: localId,
+                localFilePath: photoPaths[i],
+                photoIndex: i,
+                status: const Value('pending'),
+                createdAt: Value(DateTime.now()),
+              ),
+            );
+          }
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Enregistré hors-ligne · en attente de synchronisation ⏳'),
+                backgroundColor: AppColors.primary,
+              ),
+            );
+            Navigator.of(context).pop();
+            return;
+          }
+        }
+        rethrow;
+      }
 
       // Mark vehicle as done
       if (vehicleRepo != null && widget.vehicle.vin.isNotEmpty) {

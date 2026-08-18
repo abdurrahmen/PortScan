@@ -177,11 +177,45 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
 
   Future<void> _onComplete() async {
     if (_photoPaths.length < _cfg.minPhotos) return;
-    await _cfg.onComplete(
-      List.from(_photoPaths),
-      _detectedVin,
-      _vinConfirmed,
+
+    final shouldSubmit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1C1C1E),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Valider l\'inspection ?',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'Vous avez capturé ${_photoPaths.length} photo${_photoPaths.length > 1 ? 's' : ''}. Voulez-vous enregistrer et terminer ?',
+          style: const TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Continuer à photographier', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Terminer'),
+          ),
+        ],
+      ),
     );
+
+    if (shouldSubmit == true) {
+      await _cfg.onComplete(
+        List.from(_photoPaths),
+        _detectedVin,
+        _vinConfirmed,
+      );
+    }
   }
 
   // ── Build ──────────────────────────────────────────────────

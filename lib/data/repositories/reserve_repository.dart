@@ -52,6 +52,7 @@ abstract class ReserveRepository {
     required List<String> localPhotoPaths,
     required String employeeId,
     required String employeeName,
+    String? vesselId,
   });
   Future<void> deleteReserveItem(String id);
 }
@@ -118,6 +119,7 @@ class MockReserveRepository implements ReserveRepository {
     required List<String> localPhotoPaths,
     required String employeeId,
     required String employeeName,
+    String? vesselId,
   }) async {
     MockData.reserveItems.add(ReserveItem(
       id: 'r_rapid_${MockData.reserveItems.length + 1}',
@@ -328,11 +330,12 @@ class SupabaseReserveRepository implements ReserveRepository {
     required List<String> localPhotoPaths,
     required String employeeId,
     required String employeeName,
+    String? vesselId,
   }) async {
     try {
       final reserveId = _generateUuid();
 
-      await supabase.from('reserve_inspections').insert({
+      final insertMap = <String, dynamic>{
         'id': reserveId,
         'company_id': companyId,
         'vin': (vin == null || vin.isEmpty) ? null : vin,
@@ -342,7 +345,10 @@ class SupabaseReserveRepository implements ReserveRepository {
         'member_id': employeeId,
         'vin_confirmed': vinConfirmed,
         'capture_mode': 'rapid',
-      });
+      };
+      if (vesselId != null) insertMap['vessel_id'] = vesselId;
+
+      await supabase.from('reserve_inspections').insert(insertMap);
 
       for (int i = 0; i < localPhotoPaths.length; i++) {
         await localDb.into(localDb.pendingPhotoUploads).insert(

@@ -12,7 +12,10 @@ import '../../../core/widgets/sync_status_pill.dart';
 /// Photos are compressed and queued locally; the UploadQueueWorker syncs
 /// them to Supabase in the background without blocking the user.
 class RapidCaptureScreen extends ConsumerStatefulWidget {
-  const RapidCaptureScreen({super.key});
+  final String? vesselId;
+  final String? vesselName;
+
+  const RapidCaptureScreen({super.key, this.vesselId, this.vesselName});
 
   @override
   ConsumerState<RapidCaptureScreen> createState() => _RapidCaptureScreenState();
@@ -53,6 +56,7 @@ class _RapidCaptureScreenState extends ConsumerState<RapidCaptureScreen> {
         localPhotoPaths: List.from(photoPaths),
         employeeId: session.memberId,
         employeeName: session.memberName,
+        vesselId: widget.vesselId,
       );
 
       setState(() => _vehiclesCaptured++);
@@ -115,6 +119,39 @@ class _RapidCaptureScreenState extends ConsumerState<RapidCaptureScreen> {
                     const Spacer(),
                     const SyncStatusPill(),
                     const SizedBox(width: 8),
+                    // Vessel name pill
+                    if (widget.vesselName != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF2563EB).withOpacity(0.85),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(LucideIcons.ship,
+                                color: Colors.white, size: 13),
+                            const SizedBox(width: 5),
+                            ConstrainedBox(
+                              constraints:
+                                  const BoxConstraints(maxWidth: 100),
+                              child: Text(
+                                widget.vesselName!,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (widget.vesselName != null)
+                      const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),

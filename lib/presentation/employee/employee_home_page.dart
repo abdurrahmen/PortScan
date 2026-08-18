@@ -15,6 +15,7 @@ import '../../data/repositories/vessel_repository.dart';
 import '../../data/repositories/inspection_repository.dart';
 import 'pre_capture_page.dart';
 import '../../features/rapid_capture/screens/rapid_capture_screen.dart';
+import '../../features/rapid_capture/widgets/navire_selection_sheet.dart';
 
 class EmployeeHomePage extends ConsumerWidget {
   const EmployeeHomePage({super.key});
@@ -136,11 +137,17 @@ class EmployeeHomePage extends ConsumerWidget {
               label: 'Capture rapide (balayage complet)',
               icon: LucideIcons.scanLine,
               variant: PSButtonVariant.secondary,
-              onPressed: () {
-                Navigator.of(context).push(MaterialPageRoute(
-                  builder: (ctx) => const RapidCaptureScreen(),
-                  fullscreenDialog: true,
-                ));
+              onPressed: () async {
+                final selection = await NavireSelectionSheet.show(context);
+                if (selection != null && context.mounted) {
+                  Navigator.of(context).push(MaterialPageRoute(
+                    builder: (ctx) => RapidCaptureScreen(
+                      vesselId: selection.vesselId,
+                      vesselName: selection.vesselName,
+                    ),
+                    fullscreenDialog: true,
+                  ));
+                }
               },
             ),
             const SizedBox(height: AppSpacing.md),

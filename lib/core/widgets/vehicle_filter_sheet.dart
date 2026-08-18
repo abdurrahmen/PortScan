@@ -119,6 +119,8 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
   late Set<String> _vesselIds;
   late Set<String> _categoryIds;
   late Set<String> _transitaires;
+  final _searchCtrl = TextEditingController();
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -130,7 +132,23 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
   }
 
   @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final filteredVessels = _searchQuery.isEmpty
+        ? widget.vessels
+        : widget.vessels.where((v) => v.name.toLowerCase().contains(_searchQuery)).toList();
+    final filteredCategories = _searchQuery.isEmpty
+        ? widget.categories
+        : widget.categories.where((c) => c.name.toLowerCase().contains(_searchQuery)).toList();
+    final filteredTransitaires = _searchQuery.isEmpty
+        ? widget.transitaires
+        : widget.transitaires.where((t) => t.toLowerCase().contains(_searchQuery)).toList();
+
     return DraggableScrollableSheet(
       initialChildSize: 0.75,
       maxChildSize: 0.9,
@@ -174,7 +192,44 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
                 ],
               ),
             ),
-            const SizedBox(height: 8),
+            // Search filter field
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.border),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    const Icon(LucideIcons.search, size: 16, color: AppColors.textMuted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _searchCtrl,
+                        decoration: const InputDecoration(
+                          hintText: 'Filtrer les navires, transitaires...',
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 10),
+                        ),
+                        onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+                      ),
+                    ),
+                    if (_searchQuery.isNotEmpty)
+                      GestureDetector(
+                        onTap: () {
+                          _searchCtrl.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                        child: const Icon(LucideIcons.x, size: 16, color: AppColors.textMuted),
+                      ),
+                  ],
+                ),
+              ),
+            ),
             const Divider(height: 1),
 
             // Scrollable filter contents
@@ -228,13 +283,13 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
                   const SizedBox(height: 20),
 
                   // ── Navires ──
-                  if (widget.vessels.isNotEmpty) ...[
+                  if (filteredVessels.isNotEmpty) ...[
                     _SectionTitle(title: 'NAVIRES'),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: widget.vessels.map((v) => _FilterChip(
+                      children: filteredVessels.map((v) => _FilterChip(
                             label: v.name,
                             isActive: _vesselIds.contains(v.id),
                             onTap: () => setState(() {
@@ -250,13 +305,13 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
                   ],
 
                   // ── Catégories ──
-                  if (widget.categories.isNotEmpty) ...[
+                  if (filteredCategories.isNotEmpty) ...[
                     _SectionTitle(title: 'CATÉGORIES'),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: widget.categories.map((c) => _FilterChip(
+                      children: filteredCategories.map((c) => _FilterChip(
                             label: c.name,
                             isActive: _categoryIds.contains(c.id),
                             onTap: () => setState(() {
@@ -272,14 +327,14 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
                   ],
 
                   // ── Transitaire ──
-                  if (widget.transitaires.isNotEmpty || widget.hasUnassignedTransitaire) ...[
+                  if (filteredTransitaires.isNotEmpty || widget.hasUnassignedTransitaire) ...[
                     _SectionTitle(title: 'TRANSITAIRE'),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        ...widget.transitaires.map((t) => _FilterChip(
+                        ...filteredTransitaires.map((t) => _FilterChip(
                               label: t.length > 18 ? '${t.substring(0, 16)}…' : t,
                               isActive: _transitaires.contains(t),
                               onTap: () => setState(() {

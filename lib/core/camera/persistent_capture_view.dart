@@ -89,7 +89,7 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
       if (_cameras.isEmpty) return;
       _cameraCtrl = CameraController(
         _cameras.first,
-        ResolutionPreset.high,
+        ResolutionPreset.max,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
@@ -120,9 +120,9 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
       final compressed = await FlutterImageCompress.compressAndGetFile(
         file.path,
         outPath,
-        quality: 75,
-        minWidth: 1024,
-        minHeight: 1024,
+        quality: 85,
+        minWidth: 1920,
+        minHeight: 1920,
       );
       if (compressed == null) throw Exception('Compress returned null');
 
@@ -194,35 +194,7 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
       fit: StackFit.expand,
       children: [
         // Camera Preview
-        LayoutBuilder(
-          builder: (context, constraints) {
-            debugPrint('[CAMERA DEBUG] Stack constraints: ${constraints.maxWidth} x ${constraints.maxHeight}');
-            return FullScreenCameraPreview(controller: _cameraCtrl!);
-          },
-        ),
-
-        // TEMPORARY DEBUG OVERLAY — remove once the fix is confirmed working
-        Positioned(
-          top: 100,
-          left: 10,
-          child: Container(
-            color: Colors.black87,
-            padding: const EdgeInsets.all(8),
-            child: Builder(
-              builder: (context) {
-                final screenSize = MediaQuery.of(context).size;
-                final ctrl = _cameraCtrl!;
-                return Text(
-                  'Controller AR: ${ctrl.value.aspectRatio.toStringAsFixed(3)}\n'
-                  'Preview size: ${ctrl.value.previewSize}\n'
-                  'Screen size: ${screenSize.width.toStringAsFixed(0)} x ${screenSize.height.toStringAsFixed(0)}\n'
-                  'Screen AR: ${(screenSize.width / screenSize.height).toStringAsFixed(3)}',
-                  style: const TextStyle(color: Colors.yellow, fontSize: 11, fontFamily: 'monospace'),
-                );
-              },
-            ),
-          ),
-        ),
+        FullScreenCameraPreview(controller: _cameraCtrl!),
 
         // Top HUD (flash, back)
         _buildTopHud(),

@@ -8,6 +8,7 @@ import '../../core/widgets/vehicle_detail_sheet.dart';
 import '../../data/models.dart';
 import '../../data/repositories/vehicle_repository.dart';
 import '../../features/inspection/screens/vehicle_inspection_capture_screen.dart';
+import '../../core/camera/camera_page_route.dart';
 
 class PendingVehicleActionSheet extends ConsumerWidget {
   final Vehicle vehicle;
@@ -173,9 +174,8 @@ class PendingVehicleActionSheet extends ConsumerWidget {
               Navigator.pop(context);
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (context) => VehicleInspectionCaptureScreen(vehicle: vehicle),
-                  fullscreenDialog: true,
+                CameraPageRoute(
+                  child: VehicleInspectionCaptureScreen(vehicle: vehicle),
                 ),
               );
             },

@@ -15,6 +15,7 @@ import '../../data/repositories/vessel_repository.dart';
 import '../../data/repositories/inspection_repository.dart';
 import '../../features/rapid_capture/screens/rapid_capture_screen.dart';
 import '../../features/rapid_capture/widgets/navire_selection_sheet.dart';
+import '../../core/camera/camera_page_route.dart';
 
 class EmployeeHomePage extends ConsumerWidget {
   const EmployeeHomePage({super.key});
@@ -160,12 +161,11 @@ class EmployeeHomePage extends ConsumerWidget {
               onPressed: () async {
                 final selection = await NavireSelectionSheet.show(context);
                 if (selection != null && context.mounted) {
-                  Navigator.of(context).push(MaterialPageRoute(
-                    builder: (ctx) => RapidCaptureScreen(
+                  Navigator.of(context).push(CameraPageRoute(
+                    child: RapidCaptureScreen(
                       vesselId: selection.vesselId,
                       vesselName: selection.vesselName,
                     ),
-                    fullscreenDialog: true,
                   ));
                 }
               },

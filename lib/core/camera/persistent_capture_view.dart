@@ -89,7 +89,7 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
       if (_cameras.isEmpty) return;
       _cameraCtrl = CameraController(
         _cameras.first,
-        ResolutionPreset.max,
+        ResolutionPreset.veryHigh,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );

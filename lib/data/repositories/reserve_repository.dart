@@ -55,6 +55,8 @@ abstract class ReserveRepository {
     String? vesselId,
   });
   Future<void> deleteReserveItem(String id);
+  Future<void> batchUpdateStatus(List<String> ids, String status);
+  Future<void> batchDelete(List<String> ids);
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -138,6 +140,38 @@ class MockReserveRepository implements ReserveRepository {
   @override
   Future<void> deleteReserveItem(String id) async {
     MockData.reserveItems.removeWhere((r) => r.id == id);
+  }
+
+  @override
+  Future<void> batchUpdateStatus(List<String> ids, String status) async {
+    for (int i = 0; i < MockData.reserveItems.length; i++) {
+      final item = MockData.reserveItems[i];
+      if (ids.contains(item.id)) {
+        MockData.reserveItems[i] = ReserveItem(
+          id: item.id,
+          vin: item.vin,
+          model: item.model,
+          categoryId: item.categoryId,
+          employeeId: item.employeeId,
+          employeeName: item.employeeName,
+          timestamp: item.timestamp,
+          status: status,
+          linkedVesselName: item.linkedVesselName,
+          notes: item.notes,
+          categoryName: item.categoryName,
+          categoryColorIndex: item.categoryColorIndex,
+          photoUrls: item.photoUrls,
+          km: item.km,
+          vinConfirmed: item.vinConfirmed,
+          captureMode: item.captureMode,
+        );
+      }
+    }
+  }
+
+  @override
+  Future<void> batchDelete(List<String> ids) async {
+    MockData.reserveItems.removeWhere((r) => ids.contains(r.id));
   }
 }
 
@@ -390,6 +424,38 @@ class SupabaseReserveRepository implements ReserveRepository {
   Future<void> deleteReserveItem(String id) async {
     try {
       await supabase.from('reserve_inspections').delete().eq('id', id);
+    } on PostgrestException catch (e) {
+      throw AppException('Erreur base de données: ${e.message}');
+    } catch (e) {
+      throw AppException('Erreur de connexion. Vérifiez votre réseau.');
+    }
+  }
+
+  @override
+  Future<void> batchUpdateStatus(List<String> ids, String status) async {
+    if (ids.isEmpty) return;
+    try {
+      await supabase
+          .from('reserve_inspections')
+          .update({'state': status})
+          .inFilter('id', ids)
+          .eq('company_id', companyId);
+    } on PostgrestException catch (e) {
+      throw AppException('Erreur base de données: ${e.message}');
+    } catch (e) {
+      throw AppException('Erreur de connexion. Vérifiez votre réseau.');
+    }
+  }
+
+  @override
+  Future<void> batchDelete(List<String> ids) async {
+    if (ids.isEmpty) return;
+    try {
+      await supabase
+          .from('reserve_inspections')
+          .delete()
+          .inFilter('id', ids)
+          .eq('company_id', companyId);
     } on PostgrestException catch (e) {
       throw AppException('Erreur base de données: ${e.message}');
     } catch (e) {

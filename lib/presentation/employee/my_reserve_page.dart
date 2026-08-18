@@ -28,11 +28,99 @@ class MyReservePage extends ConsumerStatefulWidget {
 class _MyReservePageState extends ConsumerState<MyReservePage> {
   final _searchCtrl = TextEditingController();
   int _statusFilter = 0; // 0: Tous, 1: Capturé, 2: Matchés, 3: Fait, 4: À vérifier
+  bool _isSelectionMode = false;
+  final Set<String> _selectedIds = {};
+  bool _isProcessingBatch = false;
 
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _toggleSelection(String id) {
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+        if (_selectedIds.isEmpty) _isSelectionMode = false;
+      } else {
+        _selectedIds.add(id);
+        _isSelectionMode = true;
+      }
+    });
+  }
+
+  Future<void> _batchMarkDone() async {
+    if (_selectedIds.isEmpty || _isProcessingBatch) return;
+    final repo = ref.read(reserveRepositoryProvider);
+    if (repo == null) return;
+    setState(() => _isProcessingBatch = true);
+    try {
+      await repo.batchUpdateStatus(_selectedIds.toList(), 'done');
+      ref.invalidate(reserveItemsStreamProvider);
+      setState(() {
+        _selectedIds.clear();
+        _isSelectionMode = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Éléments marqués comme faits ✓'), backgroundColor: AppColors.success),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isProcessingBatch = false);
+    }
+  }
+
+  Future<void> _batchDelete() async {
+    if (_selectedIds.isEmpty || _isProcessingBatch) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer les éléments sélectionnés ?'),
+        content: Text('Voulez-vous vraiment supprimer ${_selectedIds.length} élément(s) de la réserve ?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+
+    final repo = ref.read(reserveRepositoryProvider);
+    if (repo == null) return;
+    setState(() => _isProcessingBatch = true);
+    try {
+      await repo.batchDelete(_selectedIds.toList());
+      ref.invalidate(reserveItemsStreamProvider);
+      setState(() {
+        _selectedIds.clear();
+        _isSelectionMode = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Éléments supprimés ✓'), backgroundColor: AppColors.success),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isProcessingBatch = false);
+    }
   }
 
   @override
@@ -65,15 +153,90 @@ class _MyReservePageState extends ConsumerState<MyReservePage> {
   }
 
   Widget _buildBody(BuildContext context, List<ReserveItem> filtered) {
-
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const PSAppBar(
-        title: 'Ma réserve',
+      appBar: PSAppBar(
+        title: _isSelectionMode ? '${_selectedIds.length} sélectionné(s)' : 'Ma réserve',
         actions: [
-          SyncStatusPill(),
+          if (_isSelectionMode) ...[
+            IconButton(
+              icon: Icon(
+                _selectedIds.length == filtered.length ? LucideIcons.checkSquare : LucideIcons.square,
+                color: Colors.white,
+              ),
+              onPressed: () {
+                setState(() {
+                  if (_selectedIds.length == filtered.length) {
+                    _selectedIds.clear();
+                    _isSelectionMode = false;
+                  } else {
+                    _selectedIds.addAll(filtered.map((e) => e.id));
+                  }
+                });
+              },
+            ),
+            IconButton(
+              icon: const Icon(LucideIcons.x, color: Colors.white),
+              onPressed: () {
+                setState(() {
+                  _selectedIds.clear();
+                  _isSelectionMode = false;
+                });
+              },
+            ),
+          ] else ...[
+            if (filtered.isNotEmpty)
+              IconButton(
+                icon: const Icon(LucideIcons.checkSquare),
+                tooltip: 'Sélection multiple',
+                onPressed: () => setState(() => _isSelectionMode = true),
+              ),
+            const SyncStatusPill(),
+          ],
         ],
       ),
+      bottomNavigationBar: _isSelectionMode && _selectedIds.isNotEmpty
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, -2))],
+              ),
+              child: SafeArea(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.success,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(LucideIcons.checkCheck, size: 18),
+                        label: const Text('Marquer fait'),
+                        onPressed: _isProcessingBatch ? null : _batchMarkDone,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.error,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(LucideIcons.trash2, size: 18),
+                        label: const Text('Supprimer'),
+                        onPressed: _isProcessingBatch ? null : _batchDelete,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
       body: Column(
         children: [
           // Filters
@@ -92,15 +255,15 @@ class _MyReservePageState extends ConsumerState<MyReservePage> {
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
-                _buildFilterChip(0, 'Tous'),
-                       const SizedBox(width: 8),
-                       _buildFilterChip(1, 'Capturé'),
-                       const SizedBox(width: 8),
-                       _buildFilterChip(2, 'Matchés'),
-                       const SizedBox(width: 8),
-                       _buildFilterChip(3, 'Fait'),
-                       const SizedBox(width: 8),
-                       _buildFilterChip(4, '⚠ À vérifier'),
+                      _buildFilterChip(0, 'Tous'),
+                      const SizedBox(width: 8),
+                      _buildFilterChip(1, 'Capturé'),
+                      const SizedBox(width: 8),
+                      _buildFilterChip(2, 'Matchés'),
+                      const SizedBox(width: 8),
+                      _buildFilterChip(3, 'Fait'),
+                      const SizedBox(width: 8),
+                      _buildFilterChip(4, '⚠ À vérifier'),
                     ],
                   ),
                 ),
@@ -137,7 +300,13 @@ class _MyReservePageState extends ConsumerState<MyReservePage> {
                       separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
                       itemBuilder: (context, index) {
                         final item = filtered[index];
-                        return _EmployeeReserveCard(item: item);
+                        final isSelected = _selectedIds.contains(item.id);
+                        return _EmployeeReserveCard(
+                          item: item,
+                          isSelectionMode: _isSelectionMode,
+                          isSelected: isSelected,
+                          onToggleSelect: () => _toggleSelection(item.id),
+                        );
                       },
                     ),
             ),
@@ -158,8 +327,17 @@ class _MyReservePageState extends ConsumerState<MyReservePage> {
 }
 
 class _EmployeeReserveCard extends StatelessWidget {
-  const _EmployeeReserveCard({required this.item});
+  const _EmployeeReserveCard({
+    required this.item,
+    this.isSelectionMode = false,
+    this.isSelected = false,
+    this.onToggleSelect,
+  });
+
   final ReserveItem item;
+  final bool isSelectionMode;
+  final bool isSelected;
+  final VoidCallback? onToggleSelect;
 
   Vehicle _getOrCreateVehicle() {
     VehicleStatus status = VehicleStatus.enAttente;
@@ -188,22 +366,42 @@ class _EmployeeReserveCard extends StatelessWidget {
             ? 'matched'
             : 'captured';
 
-    return PSCard(
-      backgroundColor: isMatched ? AppColors.successBg : AppColors.surface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          VehicleListRow(
-            vin: item.vin,
-            model: item.model,
-            status: statusStr,
-            memberName: item.employeeName,
-            onTap: () => VehicleDetailSheet.show(
-              context,
-              vehicle: _getOrCreateVehicle(),
-              reservePhotoUrls: item.photoUrls,
+    return GestureDetector(
+      onLongPress: onToggleSelect,
+      child: PSCard(
+        backgroundColor: isSelected
+            ? AppColors.primaryLight
+            : (isMatched ? AppColors.successBg : AppColors.surface),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (isSelectionMode) ...[
+                  Checkbox(
+                    value: isSelected,
+                    onChanged: (_) => onToggleSelect?.call(),
+                    activeColor: AppColors.primary,
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
+                  child: VehicleListRow(
+                    vin: item.vin,
+                    model: item.model,
+                    status: statusStr,
+                    memberName: item.employeeName,
+                    onTap: isSelectionMode
+                        ? onToggleSelect
+                        : () => VehicleDetailSheet.show(
+                              context,
+                              vehicle: _getOrCreateVehicle(),
+                              reservePhotoUrls: item.photoUrls,
+                            ),
+                  ),
+                ),
+              ],
             ),
-          ),
           if (item.photoUrls.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
             SizedBox(

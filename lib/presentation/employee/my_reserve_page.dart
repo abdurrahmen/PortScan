@@ -15,6 +15,7 @@ import '../../data/models.dart';
 import '../../core/services/session_service.dart';
 import '../../data/repositories/reserve_repository.dart';
 import '../../core/widgets/sync_status_pill.dart';
+import '../../core/utils/photo_cache.dart';
 
 class MyReservePage extends ConsumerStatefulWidget {
   const MyReservePage({super.key});
@@ -224,22 +225,6 @@ class _EmployeeReserveCard extends StatelessWidget {
   }
 
   static Widget _buildPhotoThumb(String url) {
-    if (url.startsWith('data:image')) {
-      try {
-        final parts = url.split(',');
-        if (parts.length == 2) {
-          final bytes = base64Decode(parts[1]);
-          return Image.memory(bytes, fit: BoxFit.cover);
-        }
-      } catch (_) {}
-    } else if (url.startsWith('http')) {
-      return Image.network(url, fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => const Icon(LucideIcons.image, size: 16, color: AppColors.textMuted),
-      );
-    }
-    return Container(
-      color: AppColors.border,
-      child: const Icon(LucideIcons.image, size: 16, color: AppColors.textMuted),
-    );
+    return CachedPhotoThumbnail(url: url, width: 40, height: 40, borderRadius: 6);
   }
 }

@@ -17,6 +17,7 @@ import '../../core/services/session_service.dart';
 import '../../data/repositories/inspection_repository.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/widgets/highlighted_text.dart';
+import '../../core/utils/photo_cache.dart';
 
 class HistoryPage extends ConsumerStatefulWidget {
   const HistoryPage({super.key});
@@ -280,23 +281,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   }
 
   Widget _buildPhotoThumb(String url) {
-    if (url.startsWith('data:image')) {
-      try {
-        final parts = url.split(',');
-        if (parts.length == 2) {
-          final bytes = base64Decode(parts[1]);
-          return Image.memory(bytes, fit: BoxFit.cover);
-        }
-      } catch (_) {}
-    } else if (url.startsWith('http')) {
-      return Image.network(url, fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => const Icon(LucideIcons.image, size: 20, color: AppColors.textMuted),
-      );
-    }
-    return Container(
-      color: AppColors.border,
-      child: const Icon(LucideIcons.image, size: 20, color: AppColors.textMuted),
-    );
+    return CachedPhotoThumbnail(url: url, width: 48, height: 48);
   }
 }
 

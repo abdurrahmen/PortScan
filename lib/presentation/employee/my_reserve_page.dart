@@ -391,6 +391,7 @@ class _EmployeeReserveCard extends StatelessWidget {
                     model: item.model,
                     status: statusStr,
                     memberName: item.employeeName,
+                    photoCount: item.photoUrls.length,
                     onTap: isSelectionMode
                         ? onToggleSelect
                         : () => VehicleDetailSheet.show(

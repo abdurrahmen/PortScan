@@ -154,6 +154,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                                     status: 'done',
                                     memberName: insp.memberName,
                                     query: _searchCtrl.text,
+                                    photoCount: insp.photoUrls.length,
                                     onTap: () => VehicleDetailSheet.show(
                                       context,
                                       vehicle: _getVehicleForInspection(insp),

@@ -20,6 +20,7 @@ class VehicleListRow extends StatelessWidget {
   final String? memberName;
   final String? transitaireName;
   final String query;
+  final int? photoCount;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
@@ -33,6 +34,7 @@ class VehicleListRow extends StatelessWidget {
     this.memberName,
     this.transitaireName,
     this.query = '',
+    this.photoCount,
     this.onLongPress,
   });
 
@@ -201,19 +203,47 @@ class VehicleListRow extends StatelessWidget {
 
                         const SizedBox(width: 12),
 
-                        // ── Status badge — single icon, one slot ─────────
-                        Align(
-                          alignment: Alignment.center,
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: visual.bg,
-                              shape: BoxShape.circle,
+                        // ── Status badge + photo badge ─────────
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (photoCount != null && photoCount! > 0) ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: AppColors.background,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(LucideIcons.camera, size: 11, color: AppColors.textSecondary),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      '$photoCount',
+                                      style: AppTypography.body12.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textPrimary,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: visual.bg,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(visual.icon,
+                                  size: 18, color: visual.color),
                             ),
-                            child: Icon(visual.icon,
-                                size: 18, color: visual.color),
-                          ),
+                          ],
                         ),
                       ],
                     ),

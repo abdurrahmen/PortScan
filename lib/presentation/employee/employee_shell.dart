@@ -10,7 +10,6 @@ import '../../features/chat/screens/chat_list_screen.dart';
 import '../../features/import/screens/import_screen.dart';
 import 'employee_home_page.dart';
 import 'history_page.dart';
-import 'new_inspection_page.dart';
 import 'profile_page.dart';
 import 'search_page.dart';
 import 'my_reserve_page.dart';
@@ -23,8 +22,6 @@ class EmployeeShell extends ConsumerStatefulWidget {
 }
 
 class _EmployeeShellState extends ConsumerState<EmployeeShell> {
-  // Tabs where the FAB should be hidden to avoid overlap
-  static const _tabsWithoutFab = {2, 3, 6}; // Import, Messages, Profil
 
   Future<bool> _onWillPop() async {
     final nav = ref.read(employeeNavProvider);
@@ -73,9 +70,6 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
       const ProfilePage(),                               // 6
     ];
 
-    // Only show FAB on tabs where it doesn't conflict with page buttons
-    final showFab = !_tabsWithoutFab.contains(nav.tabIndex);
-
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -104,22 +98,7 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
           await ref.read(sessionProvider.notifier).logout();
           if (context.mounted) Navigator.of(context).pushReplacementNamed('/');
         },
-        floatingActionButton: showFab
-            ? FloatingActionButton.extended(
-                onPressed: () {
-                  Navigator.of(context).push(MaterialPageRoute(
-                    builder: (ctx) => const NewInspectionPage(),
-                    fullscreenDialog: true,
-                  ));
-                },
-                backgroundColor: AppColors.primary,
-                icon: const Icon(LucideIcons.camera, color: Colors.white),
-                label: const Text(
-                  'Nouvelle inspection',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                ),
-              )
-            : null,
+        floatingActionButton: null,
         body: pages[nav.tabIndex],
       ),
     );

@@ -13,7 +13,6 @@ import '../../core/providers/navigation_providers.dart';
 import '../../core/services/session_service.dart';
 import '../../data/repositories/vessel_repository.dart';
 import '../../data/repositories/inspection_repository.dart';
-import 'pre_capture_page.dart';
 import '../../features/rapid_capture/screens/rapid_capture_screen.dart';
 import '../../features/rapid_capture/widgets/navire_selection_sheet.dart';
 
@@ -148,18 +147,6 @@ class EmployeeHomePage extends ConsumerWidget {
                     fullscreenDialog: true,
                   ));
                 }
-              },
-            ),
-            const SizedBox(height: AppSpacing.md),
-            PSButton(
-              label: 'Pré-capturer un véhicule',
-              icon: LucideIcons.archive,
-              variant: PSButtonVariant.primary,
-              onPressed: () {
-                Navigator.of(context).push(MaterialPageRoute(
-                  builder: (ctx) => const PreCapturePage(),
-                  fullscreenDialog: true,
-                ));
               },
             ),
           ],

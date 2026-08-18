@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -158,21 +159,42 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                                     ],
                                   ),
                                   const SizedBox(height: AppSpacing.base),
-                                  // Photo thumbnails placeholder
-                                  Row(
-                                    children: List.generate(4, (i) {
-                                      return Container(
-                                        margin: const EdgeInsets.only(right: 8),
-                                        width: 48,
-                                        height: 48,
-                                        decoration: BoxDecoration(
-                                          color: AppColors.border,
-                                          borderRadius: BorderRadius.circular(8),
-                                        ),
-                                        child: const Icon(LucideIcons.image, size: 20, color: AppColors.textMuted),
-                                      );
-                                    }),
-                                  ),
+                                  // Photo thumbnails
+                                  if (insp.photoUrls.isNotEmpty)
+                                    SizedBox(
+                                      height: 48,
+                                      child: ListView.separated(
+                                        scrollDirection: Axis.horizontal,
+                                        itemCount: insp.photoUrls.length > 6 ? 6 : insp.photoUrls.length,
+                                        separatorBuilder: (_, __) => const SizedBox(width: 8),
+                                        itemBuilder: (context, i) {
+                                          final url = insp.photoUrls[i];
+                                          return ClipRRect(
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: SizedBox(
+                                              width: 48,
+                                              height: 48,
+                                              child: _buildPhotoThumb(url),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    )
+                                  else
+                                    Row(
+                                      children: List.generate(4, (i) {
+                                        return Container(
+                                          margin: const EdgeInsets.only(right: 8),
+                                          width: 48,
+                                          height: 48,
+                                          decoration: BoxDecoration(
+                                            color: AppColors.border,
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: const Icon(LucideIcons.image, size: 20, color: AppColors.textMuted),
+                                        );
+                                      }),
+                                    ),
                                   if (insp.notes != null) ...[
                                     const SizedBox(height: AppSpacing.md),
                                     HighlightedText(
@@ -254,6 +276,26 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       variant: PSChipVariant.filter,
       isActive: isActive,
       onTap: () => setState(() => _activeFilter = index),
+    );
+  }
+
+  Widget _buildPhotoThumb(String url) {
+    if (url.startsWith('data:image')) {
+      try {
+        final parts = url.split(',');
+        if (parts.length == 2) {
+          final bytes = base64Decode(parts[1]);
+          return Image.memory(bytes, fit: BoxFit.cover);
+        }
+      } catch (_) {}
+    } else if (url.startsWith('http')) {
+      return Image.network(url, fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const Icon(LucideIcons.image, size: 20, color: AppColors.textMuted),
+      );
+    }
+    return Container(
+      color: AppColors.border,
+      child: const Icon(LucideIcons.image, size: 20, color: AppColors.textMuted),
     );
   }
 }

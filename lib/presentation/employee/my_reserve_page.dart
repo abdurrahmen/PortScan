@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -180,6 +181,28 @@ class _EmployeeReserveCard extends StatelessWidget {
               reservePhotoUrls: item.photoUrls,
             ),
           ),
+          if (item.photoUrls.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: item.photoUrls.length > 6 ? 6 : item.photoUrls.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 6),
+                itemBuilder: (context, i) {
+                  final url = item.photoUrls[i];
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: _buildPhotoThumb(url),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
           if (isMatched) ...[
             const SizedBox(height: AppSpacing.sm),
             Container(
@@ -197,6 +220,26 @@ class _EmployeeReserveCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+
+  static Widget _buildPhotoThumb(String url) {
+    if (url.startsWith('data:image')) {
+      try {
+        final parts = url.split(',');
+        if (parts.length == 2) {
+          final bytes = base64Decode(parts[1]);
+          return Image.memory(bytes, fit: BoxFit.cover);
+        }
+      } catch (_) {}
+    } else if (url.startsWith('http')) {
+      return Image.network(url, fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const Icon(LucideIcons.image, size: 16, color: AppColors.textMuted),
+      );
+    }
+    return Container(
+      color: AppColors.border,
+      child: const Icon(LucideIcons.image, size: 16, color: AppColors.textMuted),
     );
   }
 }

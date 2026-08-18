@@ -7,8 +7,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/vehicle_detail_sheet.dart';
 import '../../data/models.dart';
 import '../../data/repositories/vehicle_repository.dart';
-import 'new_inspection_page.dart';
-import 'pre_capture_page.dart';
+import '../../features/inspection/screens/vehicle_inspection_capture_screen.dart';
 
 class PendingVehicleActionSheet extends ConsumerWidget {
   final Vehicle vehicle;
@@ -167,33 +166,16 @@ class PendingVehicleActionSheet extends ConsumerWidget {
           _buildOption(
             context,
             icon: LucideIcons.camera,
-            title: 'Pré-capturer (Photos rapides)',
-            subtitle: 'Ajouter des photos hors-ligne sans inspection complète',
-            iconColor: AppColors.primary,
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => PreCapturePage(prefilledVehicle: vehicle),
-                ),
-              );
-            },
-          ),
-          const Divider(height: 1),
-
-          _buildOption(
-            context,
-            icon: LucideIcons.checkSquare,
             title: 'Effectuer l\'inspection',
-            subtitle: 'Parcourir le protocole de contrôle complet',
+            subtitle: 'Prendre les photos et enregistrer l\'inspection',
             iconColor: AppColors.success,
             onTap: () {
               Navigator.pop(context);
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => NewInspectionPage(prefilledVehicle: vehicle),
+                  builder: (context) => VehicleInspectionCaptureScreen(vehicle: vehicle),
+                  fullscreenDialog: true,
                 ),
               );
             },

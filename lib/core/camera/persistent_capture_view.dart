@@ -242,7 +242,7 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: _flashEnabled
-                      ? Colors.amber.withOpacity(0.25)
+                      ? Colors.amber.withValues(alpha: 0.25)
                       : Colors.black38,
                   borderRadius: BorderRadius.circular(20),
                 ),
@@ -274,7 +274,7 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           decoration: BoxDecoration(
-            color: const Color(0xFF6366F1).withOpacity(0.85),
+            color: const Color(0xFF6366F1).withValues(alpha: 0.85),
             borderRadius: BorderRadius.circular(24),
             boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
           ),

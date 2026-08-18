@@ -170,7 +170,7 @@ class VehicleDetailSheet extends ConsumerWidget {
                                 decoration: BoxDecoration(
                                   color: AppColors.errorBg,
                                   borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: AppColors.error.withOpacity(0.3)),
+                                  border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
                                 ),
                                 child: const Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -202,7 +202,7 @@ class VehicleDetailSheet extends ConsumerWidget {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
-                                color: AppColors.getCategoryBg(category.colorIndex).withOpacity(0.15),
+                                color: AppColors.getCategoryBg(category.colorIndex).withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -397,9 +397,9 @@ class VehicleDetailSheet extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withOpacity(0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

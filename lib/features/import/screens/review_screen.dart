@@ -174,9 +174,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: color?.withOpacity(0.08) ?? AppColors.surface,
+          color: color?.withValues(alpha: 0.08) ?? AppColors.surface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color?.withOpacity(0.2) ?? AppColors.border),
+          border: Border.all(color: color?.withValues(alpha: 0.2) ?? AppColors.border),
         ),
         child: Row(
           children: [
@@ -187,7 +187,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(value, style: AppTypography.label.copyWith(color: color ?? AppColors.textPrimary)),
-                Text(label, style: AppTypography.body12.copyWith(color: color?.withOpacity(0.8) ?? AppColors.textSecondary, fontSize: 10)),
+                Text(label, style: AppTypography.body12.copyWith(color: color?.withValues(alpha: 0.8) ?? AppColors.textSecondary, fontSize: 10)),
               ],
             ),
           ],
@@ -442,7 +442,7 @@ class _VehicleCard extends ConsumerWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: vehicle.selected ? AppColors.primarySubtle.withOpacity(0.4) : Colors.white,
+        color: vehicle.selected ? AppColors.primarySubtle.withValues(alpha: 0.4) : Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: vehicle.selected ? AppColors.primary : AppColors.border,
@@ -509,7 +509,7 @@ class _VehicleCard extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.border.withOpacity(0.3),
+                color: AppColors.border.withValues(alpha: 0.3),
                 borderRadius: const BorderRadius.only(bottomLeft: Radius.circular(11), bottomRight: Radius.circular(11)),
               ),
               child: Column(
@@ -554,7 +554,7 @@ class _VehicleCard extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
@@ -603,7 +603,7 @@ class _VehicleCard extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Icon(LucideIcons.pencil, size: 12, color: AppColors.textMuted.withOpacity(0.5)),
+            Icon(LucideIcons.pencil, size: 12, color: AppColors.textMuted.withValues(alpha: 0.5)),
           ],
         ),
       ),

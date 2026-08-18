@@ -208,7 +208,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.04),
+                              color: Colors.black.withValues(alpha: 0.04),
                               blurRadius: 4,
                               offset: const Offset(0, 2),
                             ),
@@ -241,7 +241,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 '${msg.createdAt.hour.toString().padLeft(2, '0')}:${msg.createdAt.minute.toString().padLeft(2, '0')}',
                                 style: TextStyle(
                                   fontSize: 10,
-                                  color: isMe ? Colors.white.withOpacity(0.7) : AppColors.textSecondary,
+                                  color: isMe ? Colors.white.withValues(alpha: 0.7) : AppColors.textSecondary,
                                 ),
                               ),
                             ),

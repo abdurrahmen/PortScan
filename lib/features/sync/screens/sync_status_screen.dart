@@ -111,7 +111,7 @@ class _StatusRow extends StatelessWidget {
           Text(label, style: const TextStyle(fontSize: 15)),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
             child: Text('$count', style: TextStyle(color: color, fontWeight: FontWeight.bold)),
           ),
         ],

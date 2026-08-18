@@ -125,7 +125,7 @@ class _RapidCaptureScreenState extends ConsumerState<RapidCaptureScreen> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF2563EB).withOpacity(0.85),
+                          color: const Color(0xFF2563EB).withValues(alpha: 0.85),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Row(

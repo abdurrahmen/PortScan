@@ -259,7 +259,7 @@ class _NavRailItem extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
-          hoverColor: isDestructive ? Colors.red.withOpacity(0.05) : AppColors.primarySubtle,
+          hoverColor: isDestructive ? Colors.red.withValues(alpha: 0.05) : AppColors.primarySubtle,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: EdgeInsets.symmetric(

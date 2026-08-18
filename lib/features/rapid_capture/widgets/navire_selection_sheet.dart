@@ -208,7 +208,7 @@ class _NavireSelectionSheetState extends ConsumerState<NavireSelectionSheet> {
                     borderRadius:
                         BorderRadius.circular(AppSpacing.radiusCard),
                     border: Border.all(
-                        color: AppColors.primary.withOpacity(0.2)),
+                        color: AppColors.primary.withValues(alpha: 0.2)),
                   ),
                   child: Row(
                     children: [
@@ -270,7 +270,7 @@ class _NavireSelectionSheetState extends ConsumerState<NavireSelectionSheet> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(LucideIcons.shipWheel,
-                            size: 48, color: AppColors.textMuted.withOpacity(0.4)),
+                            size: 48, color: AppColors.textMuted.withValues(alpha: 0.4)),
                         const SizedBox(height: 12),
                         Text(
                           _query.isNotEmpty

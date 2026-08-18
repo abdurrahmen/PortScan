@@ -131,7 +131,7 @@ class ImportScreen extends ConsumerWidget {
           decoration: BoxDecoration(
             color: AppColors.primarySubtle,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+            border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
           ),
           child: Row(
             children: [
@@ -207,7 +207,7 @@ class ImportScreen extends ConsumerWidget {
 
   Widget _buildProcessingOverlay(BuildContext context, ImportState state) {
     return Container(
-      color: Colors.black.withOpacity(0.05),
+      color: Colors.black.withValues(alpha: 0.05),
       child: Center(
         child: Card(
           margin: const EdgeInsets.all(32),

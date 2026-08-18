@@ -217,7 +217,7 @@ class _VehicleInspectionCaptureScreenState
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: AppColors.success.withOpacity(0.85),
+                        color: AppColors.success.withValues(alpha: 0.85),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(

@@ -24,7 +24,7 @@ class PhotoTile extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: isTaken ? AppColors.primaryLight.withOpacity(0.5) : AppColors.surface,
+          color: isTaken ? AppColors.primaryLight.withValues(alpha: 0.5) : AppColors.surface,
           borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
           border: isTaken
               ? Border.all(color: AppColors.primary)

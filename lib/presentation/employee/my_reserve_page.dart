@@ -16,6 +16,7 @@ import '../../core/services/session_service.dart';
 import '../../data/repositories/reserve_repository.dart';
 import '../../core/widgets/sync_status_pill.dart';
 import '../../core/utils/photo_cache.dart';
+import '../../core/widgets/photo_gallery_viewer.dart';
 
 class MyReservePage extends ConsumerStatefulWidget {
   const MyReservePage({super.key});
@@ -192,12 +193,20 @@ class _EmployeeReserveCard extends StatelessWidget {
                 separatorBuilder: (_, __) => const SizedBox(width: 6),
                 itemBuilder: (context, i) {
                   final url = item.photoUrls[i];
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: _buildPhotoThumb(url),
+                  return GestureDetector(
+                    onTap: () => PhotoGalleryViewer.show(
+                      context,
+                      photoUrls: item.photoUrls,
+                      initialIndex: i,
+                      title: item.model ?? item.vin,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: _buildPhotoThumb(url),
+                      ),
                     ),
                   );
                 },

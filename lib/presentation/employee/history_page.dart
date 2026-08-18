@@ -18,6 +18,7 @@ import '../../data/repositories/inspection_repository.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/widgets/highlighted_text.dart';
 import '../../core/utils/photo_cache.dart';
+import '../../core/widgets/photo_gallery_viewer.dart';
 
 class HistoryPage extends ConsumerStatefulWidget {
   const HistoryPage({super.key});
@@ -170,12 +171,20 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                                         separatorBuilder: (_, __) => const SizedBox(width: 8),
                                         itemBuilder: (context, i) {
                                           final url = insp.photoUrls[i];
-                                          return ClipRRect(
-                                            borderRadius: BorderRadius.circular(8),
-                                            child: SizedBox(
-                                              width: 48,
-                                              height: 48,
-                                              child: _buildPhotoThumb(url),
+                                          return GestureDetector(
+                                            onTap: () => PhotoGalleryViewer.show(
+                                              context,
+                                              photoUrls: insp.photoUrls,
+                                              initialIndex: i,
+                                              title: insp.model ?? insp.vin,
+                                            ),
+                                            child: ClipRRect(
+                                              borderRadius: BorderRadius.circular(8),
+                                              child: SizedBox(
+                                                width: 48,
+                                                height: 48,
+                                                child: _buildPhotoThumb(url),
+                                              ),
                                             ),
                                           );
                                         },

@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:http/http.dart' as http;
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -238,14 +241,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                                         icon: LucideIcons.share2,
                                         variant: PSButtonVariant.ghost,
                                         isSmall: true,
-                                        onPressed: () {
-                                          final shareText = [
-                                            if (insp.vin != null) 'VIN: ' + insp.vin!,
-                                            'Modèle: ' + (insp.model ?? '—'),
-                                            'Navire: ' + insp.vesselName,
-                                          ].join('\n');
-                                          Share.share(shareText);
-                                        },
+                                        onPressed: () => _shareInspection(insp),
                                       ),
                                       PSIconButton(
                                         icon: LucideIcons.trash2,
@@ -301,6 +297,59 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       isActive: isActive,
       onTap: () => setState(() => _activeFilter = index),
     );
+  }
+
+  Future<void> _shareInspection(Inspection insp) async {
+    final shareText = [
+      'RAPPORT D\'INSPECTION PORTSCAN',
+      if (insp.vin != null) 'VIN : ${insp.vin}',
+      'Modèle : ${insp.model ?? '—'}',
+      'Navire : ${insp.vesselName}',
+      'Inspecteur : ${insp.memberName}',
+      'Date : ${insp.timestamp}',
+      if (insp.km != null) 'Kilométrage : ${insp.km} km',
+      if (insp.notes != null && insp.notes!.isNotEmpty) 'Notes : ${insp.notes}',
+    ].join('\n');
+
+    final List<XFile> xFiles = [];
+    if (insp.photoUrls.isNotEmpty) {
+      try {
+        final tempDir = await getTemporaryDirectory();
+        for (int i = 0; i < insp.photoUrls.length; i++) {
+          final url = insp.photoUrls[i];
+          try {
+            if (url.startsWith('data:image')) {
+              final bytes = PhotoCache.instance.getBytes(url);
+              if (bytes != null) {
+                final file = File('${tempDir.path}/share_${insp.id}_$i.jpg');
+                await file.writeAsBytes(bytes);
+                xFiles.add(XFile(file.path));
+              }
+            } else if (url.startsWith('http')) {
+              final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
+              if (response.statusCode == 200) {
+                final file = File('${tempDir.path}/share_${insp.id}_$i.jpg');
+                await file.writeAsBytes(response.bodyBytes);
+                xFiles.add(XFile(file.path));
+              }
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+
+    if (xFiles.isNotEmpty) {
+      await SharePlus.instance.share(
+        shareText,
+        files: xFiles,
+        subject: 'Rapport d\'inspection - ${insp.vin ?? insp.model ?? ''}',
+      );
+    } else {
+      await SharePlus.instance.share(
+        shareText,
+        subject: 'Rapport d\'inspection - ${insp.vin ?? insp.model ?? ''}',
+      );
+    }
   }
 
   Widget _buildPhotoThumb(String url) {

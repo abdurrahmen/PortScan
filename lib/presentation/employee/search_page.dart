@@ -340,14 +340,29 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               ),
               const Divider(),
               Expanded(
-                child: displayed.isEmpty
-                    ? PSEmptyState(
-                        icon: LucideIcons.search,
-                        title: 'Aucun véhicule',
-                        subtitle: 'Modifiez vos filtres ou importez des VINs depuis le tableau de bord patron.',
-                      )
-                    : ListView.builder(
-                        itemCount: groupedByVessel.length,
+                child: RefreshIndicator(
+                  onRefresh: () async {
+                    ref.invalidate(vehiclesStreamProvider);
+                    ref.invalidate(vesselsStreamProvider);
+                    ref.invalidate(categoriesProvider);
+                  },
+                  child: displayed.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: [
+                            SizedBox(
+                              height: MediaQuery.of(context).size.height * 0.5,
+                              child: const PSEmptyState(
+                                icon: LucideIcons.search,
+                                title: 'Aucun véhicule',
+                                subtitle: 'Modifiez vos filtres ou importez des VINs depuis le tableau de bord patron.',
+                              ),
+                            ),
+                          ],
+                        )
+                      : ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: groupedByVessel.length,
                         itemBuilder: (context, index) {
                           final vesselId = groupedByVessel.keys.elementAt(index);
                           final vehicles = groupedByVessel[vesselId]!;

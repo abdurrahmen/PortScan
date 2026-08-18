@@ -111,14 +111,35 @@ class _MyReservePageState extends ConsumerState<MyReservePage> {
 
           // List
           Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.all(AppSpacing.base),
-              itemCount: filtered.length,
-              separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
-              itemBuilder: (context, index) {
-                final item = filtered[index];
-                return _EmployeeReserveCard(item: item);
+            child: RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(reserveItemsStreamProvider);
               },
+              child: filtered.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        SizedBox(
+                          height: MediaQuery.of(context).size.height * 0.4,
+                          child: Center(
+                            child: Text(
+                              'Aucun élément dans la réserve',
+                              style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(AppSpacing.base),
+                      itemCount: filtered.length,
+                      separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
+                      itemBuilder: (context, index) {
+                        final item = filtered[index];
+                        return _EmployeeReserveCard(item: item);
+                      },
+                    ),
             ),
           ),
         ],

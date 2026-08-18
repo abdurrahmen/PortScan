@@ -114,16 +114,29 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           ),
           const Divider(),
           Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Text(
-                      'Aucune inspection trouvée',
-                      style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(AppSpacing.base),
-                    itemCount: filtered.length,
+            child: RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(inspectionsStreamProvider);
+              },
+              child: filtered.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        SizedBox(
+                          height: MediaQuery.of(context).size.height * 0.4,
+                          child: Center(
+                            child: Text(
+                              'Aucune inspection trouvée',
+                              style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(AppSpacing.base),
+                      itemCount: filtered.length,
                     separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
                     itemBuilder: (context, index) {
                       final insp = filtered[index];

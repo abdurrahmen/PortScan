@@ -19,6 +19,16 @@ import '../../features/rapid_capture/widgets/navire_selection_sheet.dart';
 class EmployeeHomePage extends ConsumerWidget {
   const EmployeeHomePage({super.key});
 
+  static const _frenchMonths = [
+    'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+    'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'
+  ];
+
+  String _formatTodayDate() {
+    final now = DateTime.now();
+    return '${now.day} ${_frenchMonths[now.month - 1]} ${now.year}';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
@@ -41,7 +51,7 @@ class EmployeeHomePage extends ConsumerWidget {
                 children: [
                   Text('Bonjour, ${memberName.split(' ').first}', style: AppTypography.heading20.copyWith(color: AppColors.textPrimary)),
                   const SizedBox(height: 4),
-                  Text('15 Juin 2026', style: AppTypography.body14.copyWith(color: AppColors.textSecondary)),
+                  Text(_formatTodayDate(), style: AppTypography.body14.copyWith(color: AppColors.textSecondary)),
                 ],
               ),
             ),

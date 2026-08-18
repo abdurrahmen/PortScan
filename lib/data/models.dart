@@ -161,6 +161,7 @@ class Inspection {
   final String? notes;
   final List<String> photoUrls;
   final int? km;
+  final DateTime? createdAt;
   Inspection({
     required this.id,
     this.vin,
@@ -175,6 +176,7 @@ class Inspection {
     this.notes,
     this.photoUrls = const [],
     this.km,
+    this.createdAt,
   });
 }
 

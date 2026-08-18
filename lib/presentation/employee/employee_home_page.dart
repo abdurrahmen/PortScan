@@ -58,8 +58,19 @@ class EmployeeHomePage extends ConsumerWidget {
             const SizedBox(height: AppSpacing.xl),
             inspectionsAsync.when(
               data: (inspections) {
-                final myInspections = inspections.where((i) => i.memberId == memberId).toList();
-                final total = myInspections.length;
+                final now = DateTime.now();
+                final todayInspections = inspections.where((i) {
+                  if (i.memberId != memberId) return false;
+                  if (i.createdAt != null) {
+                    return i.createdAt!.year == now.year &&
+                           i.createdAt!.month == now.month &&
+                           i.createdAt!.day == now.day;
+                  }
+                  final todayStr = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}';
+                  return i.timestamp.startsWith(todayStr) ||
+                         i.timestamp.toLowerCase().contains("aujourd'hui");
+                }).toList();
+                final total = todayInspections.length;
                 final ringValue = total == 0 ? 0.0 : (total / (total + 10)).clamp(0.0, 1.0);
                 return KPICard(
                   value: total,

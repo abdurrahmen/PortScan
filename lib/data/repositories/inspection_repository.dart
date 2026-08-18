@@ -80,6 +80,7 @@ class MockInspectionRepository implements InspectionRepository {
       notes: notes,
       photoUrls: urls,
       km: km,
+      createdAt: DateTime.now(),
     ));
   }
 }
@@ -114,9 +115,11 @@ class SupabaseInspectionRepository implements InspectionRepository {
 
     String formattedTime = 'Inconnu';
     final createdAtStr = row['created_at'] as String?;
+    DateTime? createdAt;
     if (createdAtStr != null) {
       try {
         final date = DateTime.parse(createdAtStr).toLocal();
+        createdAt = date;
         formattedTime = '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
       } catch (_) {}
     }
@@ -133,6 +136,7 @@ class SupabaseInspectionRepository implements InspectionRepository {
       notes: row['notes'] as String?,
       photoUrls: photoUrls,
       km: row['km'] as int?,
+      createdAt: createdAt,
     );
   }
 

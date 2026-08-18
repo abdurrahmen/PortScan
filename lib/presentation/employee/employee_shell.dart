@@ -98,7 +98,6 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
           await ref.read(sessionProvider.notifier).logout();
           if (context.mounted) Navigator.of(context).pushReplacementNamed('/');
         },
-        floatingActionButton: null,
         body: pages[nav.tabIndex],
       ),
     );

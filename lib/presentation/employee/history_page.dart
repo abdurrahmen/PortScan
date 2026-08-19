@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -269,6 +268,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                           );
                     },
                   ),
+            ),
           ),
         ],
       ),
@@ -340,14 +340,18 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
 
     if (xFiles.isNotEmpty) {
       await SharePlus.instance.share(
-        shareText,
-        files: xFiles,
-        subject: 'Rapport d\'inspection - ${insp.vin ?? insp.model ?? ''}',
+        ShareParams(
+          text: shareText,
+          files: xFiles,
+          subject: 'Rapport d\'inspection - ${insp.vin ?? insp.model ?? ''}',
+        ),
       );
     } else {
       await SharePlus.instance.share(
-        shareText,
-        subject: 'Rapport d\'inspection - ${insp.vin ?? insp.model ?? ''}',
+        ShareParams(
+          text: shareText,
+          subject: 'Rapport d\'inspection - ${insp.vin ?? insp.model ?? ''}',
+        ),
       );
     }
   }

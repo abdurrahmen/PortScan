@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -393,7 +392,7 @@ class _EmployeeReserveCard extends StatelessWidget {
                     memberName: item.employeeName,
                     photoCount: item.photoUrls.length,
                     onTap: isSelectionMode
-                        ? onToggleSelect
+                        ? () => onToggleSelect?.call()
                         : () => VehicleDetailSheet.show(
                               context,
                               vehicle: _getOrCreateVehicle(),
@@ -450,6 +449,7 @@ class _EmployeeReserveCard extends StatelessWidget {
           ],
         ],
       ),
+    ),
     );
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/app_colors.dart';
@@ -93,6 +94,7 @@ class PendingVehicleActionSheet extends ConsumerWidget {
                     color: AppColors.primary,
                     isActive: isFound,
                     onTap: () async {
+                      HapticFeedback.selectionClick();
                       final repo = ref.read(vehicleRepositoryProvider);
                       if (repo == null) return;
                       Navigator.pop(context);
@@ -117,6 +119,7 @@ class PendingVehicleActionSheet extends ConsumerWidget {
                     color: AppColors.success,
                     isActive: vehicle.status == VehicleStatus.fait,
                     onTap: () async {
+                      HapticFeedback.selectionClick();
                       final repo = ref.read(vehicleRepositoryProvider);
                       if (repo == null) return;
                       Navigator.pop(context);

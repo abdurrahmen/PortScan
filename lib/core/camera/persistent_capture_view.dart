@@ -127,6 +127,7 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
       if (compressed == null) throw Exception('Compress returned null');
 
       setState(() => _photoPaths.add(compressed.path));
+      HapticFeedback.mediumImpact();
 
       // Trigger OCR on the first photo if configured
       if (_cfg.runVinOcrOnFirstPhoto && _photoPaths.length == 1) {
@@ -151,6 +152,9 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
     setState(() => _isOcrRunning = true);
     final vin = await _ocrService!.extractVinFromImage(path);
     if (mounted) {
+      if (vin != null) {
+        HapticFeedback.lightImpact();
+      }
       setState(() {
         _detectedVin = vin;
         _vinConfirmed = vin != null;

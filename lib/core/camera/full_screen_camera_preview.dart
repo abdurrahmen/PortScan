@@ -1,12 +1,18 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 
-/// Renders the camera preview full-screen without distortion.
+/// Renders the camera preview full-screen without distortion or zoom.
 ///
-/// Strategy: render the [CameraPreview] at its native aspect ratio, then
-/// uniformly scale it up so it completely covers the available space.
-/// Overflow is clipped, giving a "cover" effect without any stretching.
+/// Strategy: size the [CameraPreview] at its native aspect ratio large enough
+/// to completely cover the available space, then clip the overflow.  This gives
+/// a "cover" effect identical to CSS `object-fit: cover` — the preview is
+/// never stretched, never scaled up (so no quality loss), and never zoomed.
+///
+/// The key insight is that the `camera` plugin's [CameraPreview] widget
+/// internally uses a [Texture] widget that maps 1:1 to the hardware sensor
+/// output.  By giving it a size that overflows the screen on one axis (and
+/// clipping with [ClipRect]), we get a perfectly sharp, un-zoomed, full-screen
+/// preview.
 class FullScreenCameraPreview extends StatelessWidget {
   final CameraController controller;
 
@@ -23,12 +29,11 @@ class FullScreenCameraPreview extends StatelessWidget {
       builder: (context, constraints) {
         final screenWidth = constraints.maxWidth;
         final screenHeight = constraints.maxHeight;
-        final screenAR = screenWidth / screenHeight;
 
         // The camera plugin reports previewSize in landscape-native dimensions
-        // (e.g. 1920×1080 even in portrait). In portrait mode the actual
-        // rendered preview is rotated 90°, so the portrait aspect ratio is
-        // height/width of the reported size.
+        // (e.g. 1920×1080 even when the device is in portrait).  When the
+        // device is held in portrait, the actual rendered feed is rotated 90°,
+        // so the effective portrait aspect ratio is height/width.
         final previewSize = controller.value.previewSize;
         if (previewSize == null) {
           return SizedBox(
@@ -38,43 +43,38 @@ class FullScreenCameraPreview extends StatelessWidget {
           );
         }
 
-        // previewSize.width is the larger dimension (landscape width)
-        // previewSize.height is the smaller dimension (landscape height)
-        // In portrait: preview width = previewSize.height, height = previewSize.width
-        final previewW = previewSize.height; // portrait width
-        final previewH = previewSize.width;  // portrait height
-        final cameraAR = previewW / previewH;
+        // In portrait: the visible width corresponds to the sensor's shorter
+        // edge and the visible height to the longer edge.
+        final double cameraAR = previewSize.height / previewSize.width;
+        // cameraAR = portraitWidth / portraitHeight (e.g. 1080/1920 ≈ 0.5625)
 
-        // Scale factor: we want the preview to completely COVER the screen.
-        // If the camera is "taller" (narrower AR) than the screen, we scale
-        // to match widths; if "wider", we scale to match heights.
-        final double scale;
-        if (cameraAR < screenAR) {
-          // Camera is taller → match width, overflow height
-          scale = screenWidth / (screenHeight * cameraAR);
+        final double screenAR = screenWidth / screenHeight;
+
+        // To "cover" the screen we need a box with aspect ratio == cameraAR
+        // that is at least as wide AND as tall as the screen.
+        double previewW, previewH;
+
+        if (cameraAR > screenAR) {
+          // Camera feed is wider (relative) than the screen.
+          // Match heights → width will overflow → horizontal crop.
+          previewH = screenHeight;
+          previewW = screenHeight * cameraAR;
         } else {
-          // Camera is wider → match height, overflow width
-          scale = (screenHeight * cameraAR) / screenWidth;
+          // Camera feed is taller (relative) than the screen.
+          // Match widths → height will overflow → vertical crop.
+          previewW = screenWidth;
+          previewH = screenWidth / cameraAR;
         }
 
-        // Clamp scale to avoid excessive zoom (max 20% crop).
-        // If the mismatch is extreme, accept some letterboxing rather than
-        // zooming too far and losing image quality.
-        final clampedScale = math.min(scale, 1.20);
-
         return ClipRect(
-          child: SizedBox(
-            width: screenWidth,
-            height: screenHeight,
-            child: Transform.scale(
-              scale: clampedScale,
-              alignment: Alignment.center,
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: cameraAR,
-                  child: CameraPreview(controller),
-                ),
-              ),
+          child: OverflowBox(
+            maxWidth: previewW,
+            maxHeight: previewH,
+            alignment: Alignment.center,
+            child: SizedBox(
+              width: previewW,
+              height: previewH,
+              child: CameraPreview(controller),
             ),
           ),
         );

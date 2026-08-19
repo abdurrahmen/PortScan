@@ -13,6 +13,7 @@ import 'history_page.dart';
 import 'profile_page.dart';
 import 'search_page.dart';
 import 'my_reserve_page.dart';
+import '../../core/widgets/onboarding_overlay.dart';
 
 class EmployeeShell extends ConsumerStatefulWidget {
   const EmployeeShell({super.key});
@@ -80,25 +81,27 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
           Navigator.of(context).maybePop();
         }
       },
-      child: PSAdaptiveNav(
-        items: [
-          const PSNavItem(icon: LucideIcons.home, label: 'Accueil', section: 'Principal'),
-          const PSNavItem(icon: LucideIcons.search, label: 'Rechercher', section: 'Principal'),
-          const PSNavItem(icon: LucideIcons.sparkles, label: 'Importer', section: 'Principal'),
-          PSNavItem(icon: LucideIcons.messageSquare, label: 'Messages', section: 'Principal', badgeCount: unreadCount),
-          const PSNavItem(icon: LucideIcons.archive, label: 'Ma Réserve', section: 'Inspections'),
-          const PSNavItem(icon: LucideIcons.history, label: 'Historique', section: 'Inspections'),
-          const PSNavItem(icon: LucideIcons.userCircle, label: 'Profil', section: 'Compte'),
-        ],
-        currentIndex: nav.tabIndex,
-        onIndexChanged: (i) => ref.read(employeeNavProvider.notifier).selectTab(i),
-        userName: memberName,
-        roleLabel: 'Employé(e)',
-        onLogout: () async {
-          await ref.read(sessionProvider.notifier).logout();
-          if (context.mounted) Navigator.of(context).pushReplacementNamed('/');
-        },
-        body: pages[nav.tabIndex],
+      child: OnboardingOverlay(
+        child: PSAdaptiveNav(
+          items: [
+            const PSNavItem(icon: LucideIcons.home, label: 'Accueil', section: 'Principal'),
+            const PSNavItem(icon: LucideIcons.search, label: 'Rechercher', section: 'Principal'),
+            const PSNavItem(icon: LucideIcons.sparkles, label: 'Importer', section: 'Principal'),
+            PSNavItem(icon: LucideIcons.messageSquare, label: 'Messages', section: 'Principal', badgeCount: unreadCount),
+            const PSNavItem(icon: LucideIcons.archive, label: 'Ma Réserve', section: 'Inspections'),
+            const PSNavItem(icon: LucideIcons.history, label: 'Historique', section: 'Inspections'),
+            const PSNavItem(icon: LucideIcons.userCircle, label: 'Profil', section: 'Compte'),
+          ],
+          currentIndex: nav.tabIndex,
+          onIndexChanged: (i) => ref.read(employeeNavProvider.notifier).selectTab(i),
+          userName: memberName,
+          roleLabel: 'Employé(e)',
+          onLogout: () async {
+            await ref.read(sessionProvider.notifier).logout();
+            if (context.mounted) Navigator.of(context).pushReplacementNamed('/');
+          },
+          body: pages[nav.tabIndex],
+        ),
       ),
     );
   }

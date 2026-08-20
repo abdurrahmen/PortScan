@@ -41,28 +41,44 @@ class PsVinChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: const Color(0xFFFFFFFF),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: AppColors.borderStrong, width: 1.2),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A0F172A),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           // Build the VIN text — highlight suffix when query is non-empty
           if (query.isEmpty)
-            // Original plain rendering
+            // Enhanced bold suffix rendering
             RichText(
               text: TextSpan(
                 style: monoBase,
                 children: [
                   if (prefix.isNotEmpty)
                     TextSpan(
-                      text: 'VIN $prefix',
-                      style: const TextStyle(color: AppColors.textMuted),
+                      text: 'VIN $prefix ',
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   TextSpan(
                     text: suffix,
-                    style: const TextStyle(color: AppColors.textPrimary),
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                      letterSpacing: 0.8,
+                    ),
                   ),
                 ],
               ),

@@ -12,14 +12,15 @@ class AppColors {
   static const Color primarySubtle = Color(0xFFEFF6FF);
 
   // ── Surfaces ──
-  static const Color background = Color(0xFFF8FAFC);
+  static const Color background = Color(0xFFF1F5F9); // Crisp slate background
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color border = Color(0xFFE2E8F0);
+  static const Color border = Color(0xFFCBD5E1); // High contrast border for outdoor sun
+  static const Color borderStrong = Color(0xFF94A3B8); // Strong border for cards & inputs
 
   // ── Text ──
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF64748B);
-  static const Color textMuted = Color(0xFF94A3B8);
+  static const Color textPrimary = Color(0xFF0F172A); // Deep slate
+  static const Color textSecondary = Color(0xFF475569); // High legibility secondary
+  static const Color textMuted = Color(0xFF64748B); // Sharper muted text for sunlight
 
   // ── Status ──
   static const Color success = Color(0xFF16A34A);

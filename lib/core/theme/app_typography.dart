@@ -128,6 +128,20 @@ class AppTypography {
         letterSpacing: 1.0,
       );
 
+  static TextStyle get vinPrefix => GoogleFonts.jetBrainsMono(
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+        color: const Color(0xFF64748B),
+        letterSpacing: 0.8,
+      );
+
+  static TextStyle get vinSuffixBold => GoogleFonts.jetBrainsMono(
+        fontSize: 14,
+        fontWeight: FontWeight.w800,
+        color: const Color(0xFF0F172A),
+        letterSpacing: 1.0,
+      );
+
   // ─── Nav ───
   static TextStyle get navLabel => GoogleFonts.inter(
         fontSize: 12,

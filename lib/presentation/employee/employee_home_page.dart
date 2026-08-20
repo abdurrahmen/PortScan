@@ -121,30 +121,60 @@ class EmployeeHomePage extends ConsumerWidget {
                     separatorBuilder: (context, index) => const SizedBox(width: AppSpacing.md),
                     itemBuilder: (context, index) {
                       final vessel = activeVessels[index];
-                  return SizedBox(
-                    width: 240,
-                    child: PSCard(
-                      onTap: () {
-                        ref.read(employeeNavProvider.notifier).selectTab(
-                          1,
-                          vesselFilterId: vessel.id,
-                        );
-                      },
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(vessel.name, style: AppTypography.heading18.copyWith(color: AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
-                          const Spacer(),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text('Récente: ${vessel.foundRecente}/${vessel.totalRecente}', style: AppTypography.body13.copyWith(color: AppColors.textSecondary)),
-                              Text('${(vessel.recenteProgress * 100).round()}%', style: AppTypography.body13.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-                        ],
+                    return SizedBox(
+                      width: 250,
+                      child: PSCard(
+                        onTap: () {
+                          ref.read(employeeNavProvider.notifier).selectTab(
+                            1,
+                            vesselFilterId: vessel.id,
+                          );
+                        },
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primarySubtle,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Icon(LucideIcons.ship, size: 16, color: AppColors.primary),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    vessel.name,
+                                    style: AppTypography.heading18.copyWith(color: AppColors.textPrimary, fontSize: 16),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Spacer(),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text('Progression: ${vessel.foundRecente}/${vessel.totalRecente}', style: AppTypography.body13.copyWith(color: AppColors.textSecondary)),
+                                Text('${(vessel.recenteProgress * 100).round()}%', style: AppTypography.body13.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: vessel.recenteProgress,
+                                backgroundColor: AppColors.background,
+                                valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                                minHeight: 5,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
                     ).animate().fadeIn(duration: 200.ms, delay: (50 * index).ms).slideX(begin: 0.1, end: 0);
                     },
                   );

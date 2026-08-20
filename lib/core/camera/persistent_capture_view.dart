@@ -29,6 +29,8 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
   bool _isInitialized = false;
   bool _isTakingPhoto = false;
   bool _flashEnabled = false;
+  bool _showShutterFlash = false;
+  bool _showLevelGuide = true;
 
   final List<String> _photoPaths = [];
   String? _detectedVin;
@@ -106,7 +108,14 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
         !_cameraCtrl!.value.isInitialized ||
         _captureLimitReached) return;
 
-    setState(() => _isTakingPhoto = true);
+    setState(() {
+      _isTakingPhoto = true;
+      _showShutterFlash = true;
+    });
+
+    Future.delayed(const Duration(milliseconds: 90), () {
+      if (mounted) setState(() => _showShutterFlash = false);
+    });
 
     try {
       await _cameraCtrl!
@@ -127,7 +136,7 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
       if (compressed == null) throw Exception('Compress returned null');
 
       setState(() => _photoPaths.add(compressed.path));
-      HapticFeedback.mediumImpact();
+      HapticFeedback.heavyImpact();
 
       // Trigger OCR on the first photo if configured
       if (_cfg.runVinOcrOnFirstPhoto && _photoPaths.length == 1) {
@@ -153,7 +162,7 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
     final vin = await _ocrService!.extractVinFromImage(path);
     if (mounted) {
       if (vin != null) {
-        HapticFeedback.lightImpact();
+        HapticFeedback.mediumImpact();
       }
       setState(() {
         _detectedVin = vin;
@@ -164,19 +173,94 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
   }
 
   void _toggleFlash() => setState(() => _flashEnabled = !_flashEnabled);
+  void _toggleLevelGuide() => setState(() => _showLevelGuide = !_showLevelGuide);
 
-  void _deleteLastPhoto() {
-    if (_photoPaths.isEmpty) return;
+  void _deletePhotoAtIndex(int index) {
+    if (index < 0 || index >= _photoPaths.length) return;
     try {
-      File(_photoPaths.last).delete().ignore();
+      File(_photoPaths[index]).delete().ignore();
     } catch (_) {}
-    setState(() => _photoPaths.removeLast());
+    setState(() => _photoPaths.removeAt(index));
     if (_photoPaths.isEmpty) {
       setState(() {
         _detectedVin = null;
         _vinConfirmed = false;
       });
     }
+  }
+
+  void _previewPhotoAtIndex(int index) {
+    if (index < 0 || index >= _photoPaths.length) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: const Color(0xFF1E293B),
+        insetPadding: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Photo ${index + 1}/${_photoPaths.length}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(LucideIcons.x, color: Colors.white70),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(
+                  File(_photoPaths[index]),
+                  fit: BoxFit.contain,
+                  height: MediaQuery.of(context).size.height * 0.55,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  TextButton.icon(
+                    icon: const Icon(LucideIcons.trash2, color: Colors.redAccent, size: 18),
+                    label: const Text('Supprimer', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _deletePhotoAtIndex(index);
+                    },
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Continuer'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _deleteLastPhoto() {
+    if (_photoPaths.isEmpty) return;
+    _deletePhotoAtIndex(_photoPaths.length - 1);
   }
 
   Future<void> _onComplete() async {
@@ -234,7 +318,18 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
         // Camera Preview
         FullScreenCameraPreview(controller: _cameraCtrl!),
 
-        // Top HUD (flash, back)
+        // Horizon level guide for straight inspection shots
+        if (_showLevelGuide) _buildHorizonGuide(),
+
+        // Shutter flash feedback animation
+        if (_showShutterFlash)
+          AnimatedOpacity(
+            opacity: _showShutterFlash ? 0.65 : 0.0,
+            duration: const Duration(milliseconds: 70),
+            child: Container(color: Colors.white),
+          ),
+
+        // Top HUD (flash, back, level toggle)
         _buildTopHud(),
 
         // Slot label overlay
@@ -247,6 +342,43 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
         // Bottom overlay (thumbnails + controls)
         _buildBottomOverlay(),
       ],
+    );
+  }
+
+  Widget _buildHorizonGuide() {
+    return IgnorePointer(
+      child: Center(
+        child: SizedBox(
+          width: 160,
+          height: 30,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Container(
+                width: 140,
+                height: 1.5,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.75),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x66000000),
+                      blurRadius: 4,
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 6,
+                height: 6,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF10B981),
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -272,8 +404,27 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
         child: Row(
           children: [
-            // Flash toggle
             const Spacer(),
+            // Horizon Level guide toggle
+            GestureDetector(
+              onTap: _toggleLevelGuide,
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: _showLevelGuide
+                      ? const Color(0xFF10B981).withValues(alpha: 0.3)
+                      : Colors.black38,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Icon(
+                  LucideIcons.grid3x3,
+                  color: _showLevelGuide ? const Color(0xFF34D399) : Colors.white,
+                  size: 20,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            // Flash toggle
             GestureDetector(
               onTap: _toggleFlash,
               child: Container(
@@ -312,9 +463,9 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           decoration: BoxDecoration(
-            color: const Color(0xFF6366F1).withValues(alpha: 0.85),
+            color: const Color(0xFF6366F1).withValues(alpha: 0.9),
             borderRadius: BorderRadius.circular(24),
-            boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
+            boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 8)],
           ),
           child: Text(
             'Photo ${index + 1}/${labels.length} : ${labels[index]}',
@@ -346,31 +497,32 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
           ),
           SizedBox(width: 8),
           Text('Lecture VIN...',
-              style: TextStyle(color: Colors.white, fontSize: 12)),
+              style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
         ],
       );
     } else if (_detectedVin != null) {
       inner = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(LucideIcons.checkCircle2, color: Colors.white, size: 14),
+          const Icon(LucideIcons.checkCircle2, color: Colors.white, size: 16),
           const SizedBox(width: 6),
           Text(_detectedVin!,
               style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 12,
+                  fontSize: 13,
                   fontFamily: 'monospace',
-                  fontWeight: FontWeight.w700)),
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.0)),
         ],
       );
     } else {
       inner = const Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(LucideIcons.alertTriangle, color: Colors.white, size: 14),
+          Icon(LucideIcons.alertTriangle, color: Colors.white, size: 15),
           SizedBox(width: 6),
           Text('VIN non détecté',
-              style: TextStyle(color: Colors.white, fontSize: 12)),
+              style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
         ],
       );
     }
@@ -387,11 +539,11 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
       right: 0,
       child: Center(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
           decoration: BoxDecoration(
             color: chipColor,
             borderRadius: BorderRadius.circular(20),
-            boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
+            boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 10, offset: Offset(0, 3))],
           ),
           child: inner,
         ),
@@ -424,56 +576,65 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
             // Thumbnails strip
             if (photoCount > 0) ...[
               SizedBox(
-                height: 60,
+                height: 64,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: photoCount,
-                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
                   itemBuilder: (ctx, i) {
                     final isLast = i == photoCount - 1;
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.file(
-                            File(_photoPaths[i]),
-                            width: 60,
-                            height: 60,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
-                              width: 60,
-                              height: 60,
-                              color: Colors.grey[800],
-                              child: const Icon(LucideIcons.image,
-                                  color: Colors.white38),
+                    return GestureDetector(
+                      onTap: () => _previewPhotoAtIndex(i),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.white54, width: 1.5),
                             ),
-                          ),
-                        ),
-                        if (isLast)
-                          Positioned(
-                            top: -12,
-                            right: -12,
-                            child: GestureDetector(
-                              onTap: _deleteLastPhoto,
-                              behavior: HitTestBehavior.opaque,
-                              child: Container(
-                                width: 44,
-                                height: 44,
-                                alignment: Alignment.center,
-                                child: Container(
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: const BoxDecoration(
-                                    color: Colors.red,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(LucideIcons.x,
-                                      size: 10, color: Colors.white),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.file(
+                                File(_photoPaths[i]),
+                                width: 60,
+                                height: 60,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Container(
+                                  width: 60,
+                                  height: 60,
+                                  color: Colors.grey[800],
+                                  child: const Icon(LucideIcons.image,
+                                      color: Colors.white38),
                                 ),
                               ),
                             ),
                           ),
-                      ],
+                          if (isLast)
+                            Positioned(
+                              top: -10,
+                              right: -10,
+                              child: GestureDetector(
+                                onTap: _deleteLastPhoto,
+                                behavior: HitTestBehavior.opaque,
+                                child: Container(
+                                  width: 44,
+                                  height: 44,
+                                  alignment: Alignment.center,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(5),
+                                    decoration: const BoxDecoration(
+                                      color: Colors.red,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(LucideIcons.x,
+                                        size: 12, color: Colors.white),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -483,9 +644,9 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
                 _isSlotted
                     ? '$photoCount / $_maxPhotos photos'
                     : '$photoCount photo${photoCount > 1 ? 's' : ''}',
-                style: const TextStyle(color: Colors.white60, fontSize: 12),
+                style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
             ],
 
             // Main controls row
@@ -502,26 +663,33 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
                           : _takePhoto,
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 120),
-                        width: 72,
-                        height: 72,
+                        width: 76,
+                        height: 76,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: _captureLimitReached
                               ? Colors.white24
                               : (_isTakingPhoto ? Colors.white60 : Colors.white),
-                          border: Border.all(color: Colors.white38, width: 4),
+                          border: Border.all(color: Colors.white54, width: 4),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Colors.black45,
+                              blurRadius: 10,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
                         ),
                         child: _isTakingPhoto
                             ? const Padding(
-                                padding: EdgeInsets.all(20),
+                                padding: EdgeInsets.all(22),
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.black38),
+                                    strokeWidth: 2.5, color: Colors.black54),
                               )
                             : Icon(
                                 _captureLimitReached
                                     ? LucideIcons.check
                                     : LucideIcons.camera,
-                                size: 28,
+                                size: 30,
                                 color: _captureLimitReached
                                     ? Colors.white54
                                     : Colors.black87,
@@ -539,11 +707,20 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 120),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 14),
+                            horizontal: 20, vertical: 15),
                         decoration: BoxDecoration(
                           color:
-                              canComplete ? AppColors.primary : Colors.grey[700],
-                          borderRadius: BorderRadius.circular(16),
+                              canComplete ? AppColors.primary : Colors.grey[800],
+                          borderRadius: BorderRadius.circular(18),
+                          boxShadow: canComplete
+                              ? [
+                                  BoxShadow(
+                                    color: AppColors.primary.withValues(alpha: 0.4),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ]
+                              : null,
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -553,15 +730,15 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
                                   ? LucideIcons.chevronRight
                                   : LucideIcons.lock,
                               color: Colors.white,
-                              size: 22,
+                              size: 24,
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 3),
                             Text(
                               _cfg.primaryActionLabel,
                               style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800),
                             ),
                           ],
                         ),

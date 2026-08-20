@@ -89,13 +89,27 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
     try {
       _cameras = await availableCameras();
       if (_cameras.isEmpty) return;
+
+      // Explicitly select primary back camera
+      final backCamera = _cameras.firstWhere(
+        (c) => c.lensDirection == CameraLensDirection.back,
+        orElse: () => _cameras.first,
+      );
+
       _cameraCtrl = CameraController(
-        _cameras.first,
-        ResolutionPreset.veryHigh,
+        backCamera,
+        ResolutionPreset.high,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
       await _cameraCtrl!.initialize();
+
+      // Reset to 1.0x optical zoom (ensures no default digital crop or telephoto lens)
+      try {
+        final minZoom = await _cameraCtrl!.getMinZoomLevel();
+        await _cameraCtrl!.setZoomLevel(minZoom);
+      } catch (_) {}
+
       if (mounted) setState(() => _isInitialized = true);
     } catch (e) {
       debugPrint('[PersistentCapture] Camera init failed: $e');
@@ -106,7 +120,9 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
     if (_isTakingPhoto ||
         _cameraCtrl == null ||
         !_cameraCtrl!.value.isInitialized ||
-        _captureLimitReached) return;
+        _captureLimitReached) {
+      return;
+    }
 
     setState(() {
       _isTakingPhoto = true;

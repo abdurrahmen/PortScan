@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 
@@ -49,7 +51,7 @@ class PhotoCache {
 }
 
 /// A fast thumbnail widget that handles base64 data URIs, local file paths,
-/// and remote HTTP URLs with automatic caching and placeholder fallback.
+/// and remote HTTP URLs with automatic disk caching and memory downsampling (memCacheWidth/memCacheHeight).
 class CachedPhotoThumbnail extends StatelessWidget {
   final String url;
   final double width;
@@ -85,28 +87,35 @@ class CachedPhotoThumbnail extends StatelessWidget {
       } else {
         content = _buildPlaceholder();
       }
-    } else if (url.startsWith('http')) {
-      content = Image.network(
-        url,
+    } else if (url.startsWith('http://') || url.startsWith('https://')) {
+      content = CachedNetworkImage(
+        imageUrl: url,
+        width: width,
+        height: height,
+        fit: fit,
+        memCacheWidth: 400,
+        memCacheHeight: 400,
+        placeholder: (ctx, _) => Container(
+          width: width,
+          height: height,
+          color: AppColors.border,
+          child: const Center(
+            child: SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 1.5),
+            ),
+          ),
+        ),
+        errorWidget: (_, __, ___) => _buildPlaceholder(),
+      );
+    } else if (url.isNotEmpty && File(url).existsSync()) {
+      content = Image.file(
+        File(url),
         width: width,
         height: height,
         fit: fit,
         errorBuilder: (_, __, ___) => _buildPlaceholder(),
-        loadingBuilder: (ctx, child, progress) {
-          if (progress == null) return child;
-          return Container(
-            width: width,
-            height: height,
-            color: AppColors.border,
-            child: const Center(
-              child: SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 1.5),
-              ),
-            ),
-          );
-        },
       );
     } else {
       content = _buildPlaceholder();

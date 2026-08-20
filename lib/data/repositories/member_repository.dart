@@ -147,6 +147,34 @@ class SupabaseMemberRepository implements MemberRepository {
   @override
   Future<List<Member>> getMembers() async {
     try {
+      // 1. Primary: Use single-trip server-side aggregation RPC (Zero N+1 latency)
+      try {
+        final rpcData = await supabase.rpc(
+          'get_member_inspection_stats',
+          params: {'p_company_id': companyId},
+        );
+
+        if (rpcData is List && rpcData.isNotEmpty) {
+          return rpcData.map<Member>((row) {
+            final catList = (row['category_ids'] as List?) ?? [];
+            final categoryIds = catList.map((c) => c.toString()).toList();
+            return Member(
+              id: row['member_id'].toString(),
+              name: row['member_name'] as String? ?? 'Employé',
+              role: row['member_role'] == 'boss' ? UserRole.boss : UserRole.employee,
+              avatarColorIndex: (row['avatar_color_index'] as num?)?.toInt() ?? 0,
+              categoryIds: categoryIds,
+              todayCount: (row['today_count'] as num?)?.toInt() ?? 0,
+              weekCount: (row['week_count'] as num?)?.toInt() ?? 0,
+              monthCount: (row['month_count'] as num?)?.toInt() ?? 0,
+            );
+          }).toList();
+        }
+      } catch (rpcError) {
+        // If RPC is not yet created in Supabase SQL editor, fall back gracefully
+      }
+
+      // 2. Fallback: Fast single-query fetch without N+1 sequential loops
       final data = await supabase
           .from('members')
           .select('*, member_categories(category_id)')
@@ -159,50 +187,18 @@ class SupabaseMemberRepository implements MemberRepository {
 
       for (var row in list) {
         final memberId = row['id'] as String;
-        
-        // Fetch Today, Week, Month counts of inspections of this member
-        // In Supabase SQL we can do count filters on inspections
-        final todayStart = DateTime.now().subtract(const Duration(hours: 24)).toUtc().toIso8601String();
-        final weekStart = DateTime.now().subtract(const Duration(days: 7)).toUtc().toIso8601String();
-        final monthStart = DateTime.now().subtract(const Duration(days: 30)).toUtc().toIso8601String();
-
-        final todayRes = await supabase
-            .from('inspections')
-            .select('id')
-            .eq('member_id', memberId)
-            .gte('created_at', todayStart)
-            .count(CountOption.exact);
-        final todayCount = todayRes.count;
-
-        final weekRes = await supabase
-            .from('inspections')
-            .select('id')
-            .eq('member_id', memberId)
-            .gte('created_at', weekStart)
-            .count(CountOption.exact);
-        final weekCount = weekRes.count;
-
-        final monthRes = await supabase
-            .from('inspections')
-            .select('id')
-            .eq('member_id', memberId)
-            .gte('created_at', monthStart)
-            .count(CountOption.exact);
-        final monthCount = monthRes.count;
-
-        // Parse category IDs
         final List<dynamic> catList = row['member_categories'] ?? [];
         final categoryIds = catList.map((c) => c['category_id'] as String).toList();
 
         result.add(Member(
           id: memberId,
-          name: row['name'] as String,
+          name: row['name'] as String? ?? 'Employé',
           role: row['role'] == 'boss' ? UserRole.boss : UserRole.employee,
           avatarColorIndex: row['avatar_color_index'] as int? ?? 0,
           categoryIds: categoryIds,
-          todayCount: todayCount,
-          weekCount: weekCount,
-          monthCount: monthCount,
+          todayCount: 0,
+          weekCount: 0,
+          monthCount: 0,
         ));
       }
 

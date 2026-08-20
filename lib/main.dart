@@ -82,11 +82,11 @@ void main() async {
     }
   } catch (e, stack) {
     if (kDebugMode) {
-      debugPrint('[INIT] Firebase initialization FAILED');
+      debugPrint('[INIT] Firebase initialization FAILED (degraded offline mode)');
       debugPrint('$e');
       debugPrint('$stack');
     }
-    rethrow;
+    // Do not rethrow — allow app to start even if notifications or Firebase fail
   }
 
   // On web, Google Fonts network calls can hang before the widget tree renders,

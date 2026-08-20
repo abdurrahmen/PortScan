@@ -403,16 +403,8 @@ class ImportNotifier extends StateNotifier<ImportState> {
 
   Future<String> _extractTextFromDocx(Uint8List bytes) async {
     try {
-      final archive = ZipDecoder().decodeBytes(bytes);
-      final docFile = archive.findFile('word/document.xml');
-      if (docFile == null) {
-        if (kDebugMode) debugPrint('[IMPORT] DOCX: word/document.xml not found in archive');
-        return '';
-      }
-      final xml = XmlDocument.parse(utf8.decode(docFile.content as List<int>));
-      final text = xml.findAllElements('w:t').map((e) => e.innerText).join(' ');
-      if (kDebugMode) debugPrint('[IMPORT] DOCX: extracted ${text.length} chars');
-      return text;
+      // Offload heavy zip decompression & XML DOM parsing to a background isolate
+      return await compute(_parseDocxBytesSync, bytes);
     } catch (e) {
       if (kDebugMode) debugPrint('[IMPORT] DOCX extraction failed: $e');
       return '';
@@ -859,5 +851,18 @@ class ImportNotifier extends StateNotifier<ImportState> {
       importedCount: successCount,
       failedVins: failedVins,
     );
+  }
+}
+
+/// Pure top-level worker executed in a background isolate via [compute].
+String _parseDocxBytesSync(Uint8List bytes) {
+  try {
+    final archive = ZipDecoder().decodeBytes(bytes);
+    final docFile = archive.findFile('word/document.xml');
+    if (docFile == null) return '';
+    final xml = XmlDocument.parse(utf8.decode(docFile.content as List<int>));
+    return xml.findAllElements('w:t').map((e) => e.innerText).join(' ');
+  } catch (_) {
+    return '';
   }
 }

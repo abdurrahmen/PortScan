@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/navigation_providers.dart';
+import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_empty_state.dart';
 import '../../core/widgets/ps_input.dart';
+import '../../core/widgets/ps_progress.dart';
 import '../../core/widgets/vehicle_list_row.dart';
 import '../../core/widgets/vehicle_filter_sheet.dart';
 import '../../core/services/session_service.dart';
@@ -68,9 +70,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     if (_filters.statuses.isNotEmpty) {
       displayed = displayed.where((v) {
         int idx = 0;
-        if (v.status == VehicleStatus.enAttente) idx = 1;
-        else if (v.status == VehicleStatus.trouve) idx = 2;
-        else if (v.status == VehicleStatus.fait) idx = 3;
+        if (v.status == VehicleStatus.enAttente) {
+          idx = 1;
+        } else if (v.status == VehicleStatus.trouve) {
+          idx = 2;
+        } else if (v.status == VehicleStatus.fait) {
+          idx = 3;
+        }
         return _filters.statuses.contains(idx);
       }).toList();
     }
@@ -154,22 +160,25 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     required bool isActive,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: isActive ? AppColors.primaryLight : Colors.white,
-          border: Border.all(color: isActive ? AppColors.primary : AppColors.border),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: AppTypography.body13.copyWith(
-              color: isActive ? AppColors.primary : AppColors.textPrimary,
-              fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: isActive ? AppColors.primaryLight : Colors.white,
+            border: Border.all(color: isActive ? AppColors.primary : AppColors.border),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Center(
+            child: Text(
+              label,
+              style: AppTypography.body13.copyWith(
+                color: isActive ? AppColors.primary : AppColors.textPrimary,
+                fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+              ),
             ),
           ),
         ),
@@ -212,7 +221,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       backgroundColor: AppColors.background,
       appBar: const PSAppBar(title: 'Rechercher'),
       body: vehiclesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(
+          child: PSLoadingState(message: 'Chargement des véhicules...'),
+        ),
         error: (err, _) => PSEmptyState(
           icon: LucideIcons.wifiOff,
           title: 'Erreur de chargement',
@@ -247,8 +258,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           final found = displayed.where((v) => v.status == VehicleStatus.trouve).length;
           final pending = displayed.length - found;
 
-          return Column(
-            children: [
+          return ResponsiveContent(
+            maxWidth: 1000,
+            child: Column(
+              children: [
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.base),
                 child: Column(
@@ -409,6 +422,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 ),
               ),
             ],
+          ),
           );
         },
       ),

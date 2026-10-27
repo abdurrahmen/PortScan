@@ -3,9 +3,13 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/ps_card.dart';
+import '../../core/widgets/ps_empty_state.dart';
+import '../../core/widgets/ps_progress.dart';
 import '../../core/services/session_service.dart';
 import '../../data/repositories/member_repository.dart';
 import '../../data/models.dart';
@@ -47,65 +51,83 @@ class SelectProfilePage extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Padding(
+        child: ResponsiveContent(
+          maxWidth: 680,
           padding: const EdgeInsets.all(AppSpacing.xl),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: AppSpacing.xxl),
+              const SizedBox(height: AppSpacing.xl),
               companyAsync.when(
                 data: (name) => Text(
                   name,
                   style: AppTypography.heading24.copyWith(color: AppColors.textPrimary),
+                  textAlign: TextAlign.center,
                 ),
                 error: (e, __) => Text(
                   'PortScan',
                   style: AppTypography.heading24.copyWith(color: AppColors.textPrimary),
+                  textAlign: TextAlign.center,
                 ),
-                loading: () => const SizedBox(
-                  height: 24,
-                  width: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                loading: () => const Center(
+                  child: SizedBox(
+                    height: 24,
+                    width: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              GestureDetector(
-                onTap: () async {
-                  await ref.read(sessionProvider.notifier).logout();
-                  if (context.mounted) {
-                    Navigator.of(context).pushReplacementNamed('/welcome');
-                  }
-                },
-                child: Text(
-                  'Changer d\'entreprise',
-                  style: AppTypography.body14.copyWith(color: AppColors.primary),
+              Center(
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: () async {
+                      await ref.read(sessionProvider.notifier).logout();
+                      if (context.mounted) {
+                        Navigator.of(context).pushReplacementNamed('/welcome');
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.xs),
+                      child: Text(
+                        'Changer d\'entreprise',
+                        style: AppTypography.body14.copyWith(
+                          color: AppColors.primary,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.xxl),
+              const SizedBox(height: AppSpacing.xl),
               Text(
                 'Qui êtes-vous ?',
                 style: AppTypography.heading18.copyWith(color: AppColors.textSecondary),
+                textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.xl),
               Expanded(
                 child: membersAsync.when(
                   data: (members) {
                     if (members.isEmpty) {
-                      return Center(
-                        child: Text(
-                          'Aucun membre trouvé.',
-                          style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
+                      return const Center(
+                        child: PSEmptyState(
+                          icon: LucideIcons.users,
+                          title: 'Aucun membre trouvé',
                         ),
                       );
                     }
                     return LayoutBuilder(
                       builder: (context, constraints) {
-                        final crossAxisCount = constraints.maxWidth > 600 ? 4 : 2;
+                        final crossAxisCount = constraints.maxWidth > 500 ? 3 : 2;
                         return GridView.builder(
                           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: crossAxisCount,
                             crossAxisSpacing: AppSpacing.base,
                             mainAxisSpacing: AppSpacing.base,
-                            childAspectRatio: 0.85,
+                            childAspectRatio: 0.95,
                           ),
                           itemCount: members.length,
                           itemBuilder: (context, i) {
@@ -117,13 +139,13 @@ class SelectProfilePage extends ConsumerWidget {
                     );
                   },
                   error: (err, _) => Center(
-                    child: Text(
-                      'Erreur de chargement: $err',
-                      style: AppTypography.body14.copyWith(color: AppColors.error),
+                    child: PSErrorState(
+                      message: 'Erreur de chargement: $err',
+                      onRetry: () => ref.refresh(membersStreamProvider),
                     ),
                   ),
                   loading: () => const Center(
-                    child: CircularProgressIndicator(),
+                    child: PSLoadingState(message: 'Chargement des profils...'),
                   ),
                 ),
               ),
@@ -147,69 +169,63 @@ class _ProfileCard extends StatelessWidget {
     final textColor = AppColors.getCategoryText(member.avatarColorIndex);
     final isBoss = member.role == UserRole.boss;
 
-    return GestureDetector(
+    return PSCard(
       onTap: () {
         final route = isBoss ? '/boss' : '/employee';
         Navigator.of(context).pushReplacementNamed('/pin', arguments: {'member': member, 'nextRoute': route});
       },
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Stack(
-              children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: bgColor,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Text(
-                      member.initials,
-                      style: AppTypography.heading20.copyWith(color: textColor),
-                    ),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Stack(
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: bgColor,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Text(
+                    member.initials,
+                    style: AppTypography.heading20.copyWith(color: textColor),
                   ),
                 ),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Icon(
-                      isBoss ? LucideIcons.crown : LucideIcons.hardHat,
-                      size: 12,
-                      color: isBoss ? AppColors.warning : AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-              child: Text(
-                member.name,
-                style: AppTypography.label.copyWith(color: AppColors.textPrimary),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
               ),
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Icon(
+                    isBoss ? LucideIcons.crown : LucideIcons.hardHat,
+                    size: 12,
+                    color: isBoss ? AppColors.warning : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            child: Text(
+              member.name,
+              style: AppTypography.label.copyWith(color: AppColors.textPrimary),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     )
     .animate()

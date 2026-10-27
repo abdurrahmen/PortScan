@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_chip.dart';
+import '../../core/widgets/ps_empty_state.dart';
 import '../../core/widgets/ps_input.dart';
+import '../../core/widgets/ps_progress.dart';
 import '../../core/widgets/vehicle_detail_sheet.dart';
 import '../../core/widgets/vehicle_list_row.dart';
 import '../../data/models.dart';
@@ -130,8 +133,19 @@ class _MyReservePageState extends ConsumerState<MyReservePage> {
     final query = _searchCtrl.text.toLowerCase();
 
     return reserveAsync.when(
-      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (err, _) => Scaffold(body: Center(child: Text('Erreur: $err'))),
+      loading: () => const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(child: PSLoadingState(message: 'Chargement de la réserve...')),
+      ),
+      error: (err, _) => Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: PSErrorState(
+            message: err.toString(),
+            onRetry: () => ref.refresh(reserveItemsStreamProvider),
+          ),
+        ),
+      ),
       data: (allItems) {
         List<ReserveItem> filtered = employeeId.isEmpty
             ? allItems
@@ -236,81 +250,85 @@ class _MyReservePageState extends ConsumerState<MyReservePage> {
               ),
             )
           : null,
-      body: Column(
-        children: [
-          // Filters
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.base),
-            child: Column(
-              children: [
-                PSSearchBar(
-                  controller: _searchCtrl,
-                  hint: 'Rechercher dans ma réserve...',
-                  onChanged: (v) => setState(() {}),
-                ),
-                const SizedBox(height: AppSpacing.base),
-                SizedBox(
-                  height: 32,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      _buildFilterChip(0, 'Tous'),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(1, 'Capturé'),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(2, 'Matchés'),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(3, 'Fait'),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(4, '⚠ À vérifier'),
-                    ],
+      body: ResponsiveContent(
+        maxWidth: 1000,
+        child: Column(
+          children: [
+            // Filters
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.base),
+              child: Column(
+                children: [
+                  PSSearchBar(
+                    controller: _searchCtrl,
+                    hint: 'Rechercher dans ma réserve...',
+                    onChanged: (v) => setState(() {}),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(),
-
-          // List
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: () async {
-                ref.invalidate(reserveItemsStreamProvider);
-              },
-              child: filtered.isEmpty
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
+                  const SizedBox(height: AppSpacing.base),
+                  SizedBox(
+                    height: 32,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
                       children: [
-                        SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.4,
-                          child: Center(
-                            child: Text(
-                              'Aucun élément dans la réserve',
-                              style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
+                        _buildFilterChip(0, 'Tous'),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(1, 'Capturé'),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(2, 'Matchés'),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(3, 'Fait'),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(4, '⚠ À vérifier'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(),
+
+            // List
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () async {
+                  ref.invalidate(reserveItemsStreamProvider);
+                },
+                child: filtered.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: const [
+                          Padding(
+                            padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+                            child: Center(
+                              child: PSEmptyState(
+                                icon: LucideIcons.archive,
+                                title: 'Aucun élément',
+                                subtitle: 'Aucun véhicule dans votre réserve pour ce filtre.',
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    )
-                  : ListView.separated(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(AppSpacing.base),
-                      itemCount: filtered.length,
-                      separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
-                      itemBuilder: (context, index) {
-                        final item = filtered[index];
-                        final isSelected = _selectedIds.contains(item.id);
-                        return _EmployeeReserveCard(
-                          item: item,
-                          isSelectionMode: _isSelectionMode,
-                          isSelected: isSelected,
-                          onToggleSelect: () => _toggleSelection(item.id),
-                        );
-                      },
-                    ),
+                        ],
+                      )
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(AppSpacing.base),
+                        itemCount: filtered.length,
+                        separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
+                        itemBuilder: (context, index) {
+                          final item = filtered[index];
+                          final isSelected = _selectedIds.contains(item.id);
+                          return _EmployeeReserveCard(
+                            item: item,
+                            isSelectionMode: _isSelectionMode,
+                            isSelected: isSelected,
+                            onToggleSelect: () => _toggleSelection(item.id),
+                          );
+                        },
+                      ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -340,9 +358,13 @@ class _EmployeeReserveCard extends StatelessWidget {
 
   Vehicle _getOrCreateVehicle() {
     VehicleStatus status = VehicleStatus.enAttente;
-    if (item.status == 'captured') status = VehicleStatus.capture;
-    else if (item.status == 'matched') status = VehicleStatus.trouve;
-    else if (item.status == 'done') status = VehicleStatus.fait;
+    if (item.status == 'captured') {
+      status = VehicleStatus.capture;
+    } else if (item.status == 'matched') {
+      status = VehicleStatus.trouve;
+    } else if (item.status == 'done') {
+      status = VehicleStatus.fait;
+    }
     return Vehicle(
       id: item.id,
       vin: item.vin,

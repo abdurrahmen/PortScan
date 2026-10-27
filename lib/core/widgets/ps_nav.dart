@@ -64,11 +64,14 @@ class PSAdaptiveNav extends StatelessWidget {
           children: List.generate(items.length, (i) {
             final isActive = i == currentIndex;
             return Expanded(
-              child: GestureDetector(
-                onTap: () => onIndexChanged(i),
-                behavior: HitTestBehavior.opaque,
-                child: SizedBox(
-                  height: AppSpacing.bottomNavHeight,
+              child: Material(
+                color: Colors.transparent,
+                child: InkResponse(
+                  onTap: () => onIndexChanged(i),
+                  mouseCursor: SystemMouseCursors.click,
+                  radius: 28,
+                  child: SizedBox(
+                    height: AppSpacing.bottomNavHeight,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -104,8 +107,9 @@ class PSAdaptiveNav extends StatelessWidget {
                   ),
                 ),
               ),
-            );
-          }),
+            ),
+          );
+        }),
         ),
       ),
     );
@@ -260,6 +264,7 @@ class _NavRailItem extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
           hoverColor: isDestructive ? Colors.red.withValues(alpha: 0.05) : AppColors.primarySubtle,
+          mouseCursor: SystemMouseCursors.click,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: EdgeInsets.symmetric(
@@ -328,7 +333,7 @@ class _UserAvatar extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: AppColors.primaryLight,
         shape: BoxShape.circle,
       ),

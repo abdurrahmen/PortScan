@@ -119,3 +119,104 @@ class PSProgressRing extends StatelessWidget {
     );
   }
 }
+
+/// Shared centered loading state with optional message.
+class PSLoadingState extends StatelessWidget {
+  const PSLoadingState({
+    super.key,
+    this.message,
+    this.size = 32,
+  });
+
+  final String? message;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: size,
+              height: size,
+              child: const CircularProgressIndicator(
+                strokeWidth: 2.5,
+                valueColor: AlwaysStoppedAnimation(AppColors.primary),
+              ),
+            ),
+            if (message != null) ...[
+              const SizedBox(height: 16),
+              Text(
+                message!,
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared centered error state with icon, message, and optional retry button.
+class PSErrorState extends StatelessWidget {
+  const PSErrorState({
+    super.key,
+    required this.message,
+    this.onRetry,
+    this.retryLabel = 'Réessayer',
+    this.icon = Icons.error_outline_rounded,
+  });
+
+  final String message;
+  final VoidCallback? onRetry;
+  final String retryLabel;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: const BoxDecoration(
+                color: AppColors.errorBg,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 36, color: AppColors.error),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              message,
+              style: AppTypography.body14.copyWith(
+                color: AppColors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            if (onRetry != null) ...[
+              const SizedBox(height: 16),
+              FilledButton.tonal(
+                onPressed: onRetry,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primaryLight,
+                  foregroundColor: AppColors.primary,
+                ),
+                child: Text(retryLabel),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

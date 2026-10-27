@@ -110,7 +110,17 @@ class PSChip extends StatelessWidget {
     );
 
     if (onTap != null) {
-      return GestureDetector(onTap: onTap, child: child);
+      return Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+          hoverColor: AppColors.primarySubtle.withValues(alpha: 0.6),
+          mouseCursor: SystemMouseCursors.click,
+          child: child,
+        ),
+      );
     }
 
     return child;

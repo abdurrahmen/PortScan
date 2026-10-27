@@ -81,6 +81,13 @@ class AppTypography {
         height: 1.4,
       );
 
+  // ─── Semantic Aliases ───
+  static TextStyle get bodyLarge => body16;
+  static TextStyle get bodyMedium => body14;
+  static TextStyle get bodySmall => body13;
+  static TextStyle get labelLarge => button;
+  static TextStyle get labelMedium => label;
+
   // ─── Button / Label (Inter, medium/semibold) ───
   static TextStyle get button => GoogleFonts.inter(
         fontSize: 15,

@@ -73,39 +73,58 @@ class _PSButtonState extends State<PSButton> {
   @override
   Widget build(BuildContext context) {
     final height = widget.isSmall ? AppSpacing.buttonHeightSmall : AppSpacing.buttonHeight;
+    final isInteractive = widget.isEnabled && !widget.isLoading;
 
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _pressing = true),
-      onTapUp: (_) => setState(() => _pressing = false),
-      onTapCancel: () => setState(() => _pressing = false),
-      child: AnimatedScale(
-        scale: _pressing ? 0.97 : 1.0,
-        duration: const Duration(milliseconds: 100),
-        child: SizedBox(
-          width: widget.isFullWidth ? double.infinity : null,
-          height: height,
-          child: Material(
-            color: _bgColor,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
-            child: InkWell(
-              onTap: widget.isEnabled && !widget.isLoading ? widget.onPressed : null,
+    return MouseRegion(
+      cursor: isInteractive ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        onTapDown: isInteractive ? (_) => setState(() => _pressing = true) : null,
+        onTapUp: isInteractive ? (_) => setState(() => _pressing = false) : null,
+        onTapCancel: () => setState(() => _pressing = false),
+        child: AnimatedScale(
+          scale: _pressing ? 0.98 : 1.0,
+          duration: AppSpacing.durationFast,
+          curve: AppSpacing.curveDecelerate,
+          child: SizedBox(
+            width: widget.isFullWidth ? double.infinity : null,
+            height: height,
+            child: Material(
+              color: _bgColor,
               borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
-                  border: _border != null ? Border.fromBorderSide(_border!) : null,
-                ),
-                child: Row(
-                  mainAxisSize: widget.isFullWidth ? MainAxisSize.max : MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (widget.icon != null) ...[
-                      Icon(widget.icon, size: 20, color: _textColor),
-                      const SizedBox(width: AppSpacing.sm),
+              child: InkWell(
+                onTap: isInteractive ? widget.onPressed : null,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
+                hoverColor: widget.variant == PSButtonVariant.primary
+                    ? AppColors.primaryHover
+                    : AppColors.primarySubtle,
+                mouseCursor: isInteractive ? SystemMouseCursors.click : SystemMouseCursors.basic,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
+                    border: _border != null ? Border.fromBorderSide(_border!) : null,
+                  ),
+                  child: Row(
+                    mainAxisSize: widget.isFullWidth ? MainAxisSize.max : MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (widget.isLoading) ...[
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation(_textColor),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                      ] else if (widget.icon != null) ...[
+                        Icon(widget.icon, size: 20, color: _textColor),
+                        const SizedBox(width: AppSpacing.sm),
+                      ],
+                      Text(widget.label, style: AppTypography.button.copyWith(color: _textColor)),
                     ],
-                    Text(widget.label, style: AppTypography.button.copyWith(color: _textColor)),
-                  ],
+                  ),
                 ),
               ),
             ),

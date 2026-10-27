@@ -12,6 +12,7 @@ class PSEmptyState extends StatelessWidget {
     this.subtitle,
     this.actionLabel,
     this.onAction,
+    this.action,
   });
 
   final IconData icon;
@@ -19,6 +20,7 @@ class PSEmptyState extends StatelessWidget {
   final String? subtitle;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +30,15 @@ class PSEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: AppSpacing.iconSizeEmpty, color: AppColors.textMuted),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.base),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSubtle,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Icon(icon, size: AppSpacing.iconSizeLarge * 1.5, color: AppColors.textMuted),
+            ),
             const SizedBox(height: AppSpacing.base),
             Text(
               title,
@@ -43,14 +53,18 @@ class PSEmptyState extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
             ],
-            if (actionLabel != null) ...[
+            if (action != null) ...[
               const SizedBox(height: AppSpacing.xl),
-              TextButton(
+              action!,
+            ] else if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: AppSpacing.xl),
+              FilledButton.tonal(
                 onPressed: onAction,
-                child: Text(
-                  actionLabel!,
-                  style: AppTypography.button.copyWith(color: AppColors.primary),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primaryLight,
+                  foregroundColor: AppColors.primary,
                 ),
+                child: Text(actionLabel!),
               ),
             ],
           ],

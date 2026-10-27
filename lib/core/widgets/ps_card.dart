@@ -38,7 +38,8 @@ class PSCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-          hoverColor: AppColors.primarySubtle,
+          hoverColor: AppColors.primarySubtle.withValues(alpha: 0.5),
+          mouseCursor: SystemMouseCursors.click,
           child: card,
         ),
       );

@@ -94,6 +94,7 @@ abstract class NotificationRepository {
 class SupabaseNotificationRepository implements NotificationRepository {
   final SupabaseClient supabase;
   final String companyId;
+  @override
   final String memberId;
 
   SupabaseNotificationRepository({

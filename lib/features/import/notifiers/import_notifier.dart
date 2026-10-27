@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:archive/archive.dart';
@@ -53,13 +55,86 @@ class ImportNotifier extends StateNotifier<ImportState> {
       RegExp(r'(?<![A-Z0-9])([A-Z][A-Z0-9]{16})(?![A-Z0-9])');
 
   // ──────────────────────────────────────────────────────────────────────
-  // File Picking — public API, unchanged
+  // File Picking & Ingestion
   // ──────────────────────────────────────────────────────────────────────
 
+  /// Adds a list of [XFile]s to the queue (from file_selector or drag-and-drop).
+  Future<void> addXFiles(List<XFile> files) async {
+    if (files.isEmpty) return;
+    state = state.copyWith(errorMessage: null);
+
+    const allowedExtensions = {'pdf', 'jpg', 'jpeg', 'png', 'webp', 'docx', 'txt', 'csv'};
+    final List<ImportFile> newFiles = [];
+
+    for (final f in files) {
+      final ext = f.name.split('.').last.toLowerCase();
+      if (!allowedExtensions.contains(ext)) {
+        continue;
+      }
+
+      try {
+        final bytes = await f.readAsBytes();
+        final length = bytes.length;
+        newFiles.add(ImportFile(
+          name: f.name,
+          sizeBytes: length,
+          path: kIsWeb ? '' : f.path,
+          platformFile: PlatformFile(
+            name: f.name,
+            size: length,
+            path: kIsWeb ? null : f.path,
+            bytes: bytes,
+          ),
+        ));
+      } catch (e) {
+        debugPrint('[IMPORT] Impossible de lire le fichier "${f.name}": $e');
+      }
+    }
+
+    if (newFiles.isEmpty) {
+      state = state.copyWith(
+        errorMessage: 'Aucun fichier compatible sélectionné (formats acceptés: PDF, Images, DOCX, TXT, CSV).',
+      );
+      return;
+    }
+
+    state = state.copyWith(
+      fileQueue: [...state.fileQueue, ...newFiles],
+      phase: ImportPhase.idle,
+    );
+  }
+
   Future<void> pickFiles() async {
-    state = state.copyWith(phase: ImportPhase.selecting);
+    state = state.copyWith(phase: ImportPhase.selecting, errorMessage: null);
 
     try {
+      // 1. Try file_selector first (native & standard on Web and Desktop: Linux, macOS, Windows)
+      List<XFile> files = [];
+      try {
+        const typeGroup = XTypeGroup(
+          label: 'Documents & Images',
+          extensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'docx', 'txt', 'csv'],
+        );
+        files = await openFiles(acceptedTypeGroups: const [typeGroup]);
+      } catch (e) {
+        debugPrint('[IMPORT] file_selector openFiles failed: $e');
+      }
+
+      if (files.isNotEmpty) {
+        await addXFiles(files);
+        return;
+      }
+
+      // If user cancelled on Web or Desktop, simply return to idle
+      if (kIsWeb ||
+          defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.macOS) {
+        state = state.copyWith(phase: ImportPhase.idle);
+        return;
+      }
+
+      // 2. Mobile fallback (Android / iOS):
       final result = await FilePicker.platform.pickFiles(
         allowMultiple: true,
         type: FileType.custom,
@@ -72,22 +147,45 @@ class ImportNotifier extends StateNotifier<ImportState> {
         return;
       }
 
-      final newFiles = result.files
-          .map((f) => ImportFile(
-                name: f.name,
-                sizeBytes: f.size,
-                path: f.path ?? '',
-                platformFile: f,
-              ))
-          .toList();
+      final List<ImportFile> newFiles = [];
+      for (final f in result.files) {
+        Uint8List? bytes = f.bytes;
+        if (!kIsWeb && (bytes == null || bytes.isEmpty) && (f.path != null && f.path!.isNotEmpty)) {
+          try {
+            final ioFile = File(f.path!);
+            if (await ioFile.exists()) {
+              bytes = await ioFile.readAsBytes();
+            }
+          } catch (e) {
+            debugPrint('[IMPORT] Impossible de lire les octets depuis ${f.path}: $e');
+          }
+        }
+
+        newFiles.add(ImportFile(
+          name: f.name,
+          sizeBytes: f.size,
+          path: f.path ?? '',
+          platformFile: PlatformFile(
+            name: f.name,
+            size: f.size,
+            path: f.path,
+            bytes: bytes,
+          ),
+        ));
+      }
 
       state = state.copyWith(
         fileQueue: [...state.fileQueue, ...newFiles],
         phase: ImportPhase.idle,
       );
     } catch (e) {
+      debugPrint('[IMPORT] Erreur lors de la sélection des fichiers: $e');
+      String msg = 'Erreur lors de la sélection: $e';
+      if (e.toString().contains('zenity') || e.toString().contains('kdialog')) {
+        msg = 'Outil de sélection absent sur Linux. Installez zenity ("sudo pacman -S zenity" ou "sudo apt install zenity").';
+      }
       state = state.copyWith(
-        errorMessage: 'Erreur lors de la sélection: $e',
+        errorMessage: msg,
         phase: ImportPhase.idle,
       );
     }
@@ -140,7 +238,18 @@ class ImportNotifier extends StateNotifier<ImportState> {
       _updateFile(i, status: FileStatus.processing, progress: 0.1);
 
       try {
-        final bytes = file.platformFile.bytes;
+        Uint8List? bytes = file.platformFile.bytes;
+        if (!kIsWeb && (bytes == null || bytes.isEmpty) && file.path.isNotEmpty) {
+          try {
+            final ioFile = File(file.path);
+            if (await ioFile.exists()) {
+              bytes = await ioFile.readAsBytes();
+            }
+          } catch (e) {
+            debugPrint('[IMPORT] Impossible de lire le fichier "${file.path}": $e');
+          }
+        }
+
         if (bytes == null || bytes.isEmpty) {
           throw GeminiException(
             code: 0,
@@ -627,6 +736,7 @@ class ImportNotifier extends StateNotifier<ImportState> {
     final List<String> failedVins = [];
     int successCount = 0;
     String? importedVesselId;
+    String? lastError;
 
     for (final vehicle in selected) {
       try {
@@ -654,7 +764,22 @@ class ImportNotifier extends StateNotifier<ImportState> {
           if (kDebugMode) debugPrint('[IMPORT] find_matching_vessel RPC failed: $e — falling back to upsert');
         }
 
-        // Stage 2: If no fuzzy match, try direct upsert
+        // Stage 2: Direct lookup by name first
+        if (vesselId == null) {
+          try {
+            final existing = await supabase
+                .from('vessels')
+                .select('id')
+                .eq('company_id', companyId)
+                .eq('name', vesselName)
+                .maybeSingle();
+            vesselId = existing?['id'] as String?;
+          } catch (e) {
+            if (kDebugMode) debugPrint('[IMPORT] Vessel lookup failed: $e');
+          }
+        }
+
+        // Stage 3: If no existing vessel found, try upsert / insert
         if (vesselId == null) {
           try {
             final vesselResponse = await supabase
@@ -671,10 +796,25 @@ class ImportNotifier extends StateNotifier<ImportState> {
                 .select('id')
                 .maybeSingle();
             vesselId = vesselResponse?['id'] as String?;
-          } catch (_) {}
+          } catch (e) {
+            if (kDebugMode) debugPrint('[IMPORT] Vessel upsert failed: $e — trying plain insert');
+            try {
+              final inserted = await supabase
+                  .from('vessels')
+                  .insert({
+                    'company_id': companyId,
+                    'name': vesselName,
+                    'source': 'ai_import',
+                    'status': 'active',
+                  })
+                  .select('id')
+                  .maybeSingle();
+              vesselId = inserted?['id'] as String?;
+            } catch (_) {}
+          }
         }
 
-        // Stage 3: Final fallback — look up by exact name
+        // Stage 4: Final fallback re-select
         if (vesselId == null) {
           final existing = await supabase
               .from('vessels')
@@ -686,36 +826,54 @@ class ImportNotifier extends StateNotifier<ImportState> {
         }
 
         if (vesselId == null) {
-          throw Exception('Impossible de créer/trouver le navire "$vesselName"');
+          throw Exception('Impossible de créer ou trouver le navire "$vesselName"');
         }
 
         String? categoryId;
         if (vehicle.suggestedCategory != null &&
             vehicle.suggestedCategory!.isNotEmpty) {
-          final catResponse = await supabase
-              .from('vehicle_categories')
-              .select('id')
-              .eq('company_id', companyId)
-              .eq('name', vehicle.suggestedCategory!)
-              .maybeSingle();
-          categoryId = catResponse?['id'] as String?;
+          try {
+            final catResponse = await supabase
+                .from('vehicle_categories')
+                .select('id')
+                .eq('company_id', companyId)
+                .eq('name', vehicle.suggestedCategory!)
+                .maybeSingle();
+            categoryId = catResponse?['id'] as String?;
+          } catch (_) {}
         }
 
-        await supabase.from('vehicles').upsert({
+        final insertMap = <String, dynamic>{
           'vin': vin,
           'company_id': companyId,
           'vessel_id': vesselId,
           'category_id': categoryId,
           'model': vehicle.model,
-          'transiteur': vehicle.transiteur,
           'state': 'pending',
           'reserve_matched': false,
-        }, onConflict: 'vin,company_id');
+        };
+        if (vehicle.transiteur != null && vehicle.transiteur!.trim().isNotEmpty) {
+          insertMap['transiteur'] = vehicle.transiteur!.trim();
+        }
+
+        try {
+          await supabase.from('vehicles').upsert(insertMap, onConflict: 'vin,company_id');
+        } catch (insertError) {
+          final errStr = insertError.toString().toLowerCase();
+          // If the DB is missing the 'transiteur' column, retry without it
+          if (errStr.contains('transiteur')) {
+            insertMap.remove('transiteur');
+            await supabase.from('vehicles').upsert(insertMap, onConflict: 'vin,company_id');
+          } else {
+            rethrow;
+          }
+        }
 
         importedVesselId = vesselId;
         successCount++;
       } catch (e) {
-        if (kDebugMode) debugPrint('[IMPORT] Failed to insert ${vehicle.vin}: $e');
+        lastError = e.toString();
+        debugPrint('[IMPORT] Failed to insert ${vehicle.vin}: $e');
         if (vehicle.vin != null) failedVins.add(vehicle.vin!);
       }
     }
@@ -850,6 +1008,7 @@ class ImportNotifier extends StateNotifier<ImportState> {
       phase: ImportPhase.done,
       importedCount: successCount,
       failedVins: failedVins,
+      errorMessage: lastError,
     );
   }
 }

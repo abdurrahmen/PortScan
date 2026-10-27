@@ -27,7 +27,8 @@ void _logMessagePayload(String trigger, RemoteMessage message) {
 }
 
 class PushNotificationService {
-  final _messaging = FirebaseMessaging.instance;
+  FirebaseMessaging? _messagingInstance;
+  FirebaseMessaging get _messaging => _messagingInstance ??= FirebaseMessaging.instance;
   final _localNotifications = FlutterLocalNotificationsPlugin();
 
   static bool _initialized = false;
@@ -233,6 +234,12 @@ class PushNotificationService {
     String companyId,
     String memberId,
   ) async {
+    if (kIsWeb) {
+      if (kDebugMode) {
+        debugPrint('[PUSH] Push notifications not configured for web.');
+      }
+      return;
+    }
     initializeCallCount++;
     if (kDebugMode) {
       debugPrint('[SESSION LIFE] PushNotificationService.initialize() called (Count: $initializeCallCount)');

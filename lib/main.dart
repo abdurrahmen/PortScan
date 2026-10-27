@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -69,24 +68,30 @@ void main() async {
     // Do not rethrow — app can still show the welcome screen offline.
   }
 
-  // Initialize Firebase
-  if (kDebugMode) {
-    debugPrint('[INIT] Firebase initialization started');
-  }
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
+  // Initialize Firebase (only on mobile platforms where configured)
+  if (!kIsWeb) {
     if (kDebugMode) {
-      debugPrint('[INIT] Firebase initialization successful');
+      debugPrint('[INIT] Firebase initialization started');
     }
-  } catch (e, stack) {
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      if (kDebugMode) {
+        debugPrint('[INIT] Firebase initialization successful');
+      }
+    } catch (e, stack) {
+      if (kDebugMode) {
+        debugPrint('[INIT] Firebase initialization FAILED (degraded offline mode)');
+        debugPrint('$e');
+        debugPrint('$stack');
+      }
+      // Do not rethrow — allow app to start even if notifications or Firebase fail
+    }
+  } else {
     if (kDebugMode) {
-      debugPrint('[INIT] Firebase initialization FAILED (degraded offline mode)');
-      debugPrint('$e');
-      debugPrint('$stack');
+      debugPrint('[INIT] Firebase skipped on web (not configured for web)');
     }
-    // Do not rethrow — allow app to start even if notifications or Firebase fail
   }
 
   // On web, Google Fonts network calls can hang before the widget tree renders,
@@ -104,15 +109,16 @@ void main() async {
     }
   };
 
-  runZonedGuarded(
-    () => runApp(const ProviderScope(child: PortScanApp())),
-    (error, stack) {
-      if (kDebugMode) {
-        debugPrint('Uncaught error: $error');
-        debugPrint('$stack');
-      }
-    },
-  );
+  // Catch unhandled async errors without Zone mismatch
+  PlatformDispatcher.instance.onError = (error, stack) {
+    if (kDebugMode) {
+      debugPrint('Uncaught async error: $error');
+      debugPrint('$stack');
+    }
+    return true;
+  };
+
+  runApp(const ProviderScope(child: PortScanApp()));
 }
 
 class PortScanApp extends ConsumerWidget {

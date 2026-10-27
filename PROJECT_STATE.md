@@ -40,3 +40,11 @@ Added `coreLibraryDesugaringEnabled true` and `com.android.tools:desugar_jdk_lib
 
 ### Upload Queue Hang — "En cours d'envoi" Forever (Resolved 2026-08-16)
 **Root cause**: `_uploadItem` in `upload_queue_worker.dart` had zero timeouts on any `await` — Supabase `storage.upload()`, `supabase.rpc()`, and `FlutterImageCompress.compressAndGetFile()` could all hang indefinitely. When "Tout réessayer" reset items to `pending`, the worker re-entered `_uploadItem`, set status to uploading, and got stuck again.
+
+### Supabase Quota Limit & Base64 Bloat (Resolved 2026-10-23)
+- **Root cause**: `addInspection` and `addReserveItem` previously fell back to storing multi-megabyte raw Base64 strings directly inside PostgreSQL JSONB table columns when Storage uploads had errors. With ~20MB per inspection, ~25-30 inspections filled the 500MB free PostgreSQL disk limit.
+- **Fix in Flutter**:
+  - Removed Base64 fallback in [inspection_repository.dart](file:///home/fuzz/Desktop/flutter_test/expertise_manager/lib/data/repositories/inspection_repository.dart) and [reserve_repository.dart](file:///home/fuzz/Desktop/flutter_test/expertise_manager/lib/data/repositories/reserve_repository.dart).
+  - Optimized camera compression in [persistent_capture_view.dart](file:///home/fuzz/Desktop/flutter_test/expertise_manager/lib/core/camera/persistent_capture_view.dart) (1280x1280 @ 75% quality ~150KB/photo, allowing ~7,000 photos in 1GB Supabase Storage).
+  - Included storage errors in offline queue detection in [vehicle_inspection_capture_screen.dart](file:///home/fuzz/Desktop/flutter_test/expertise_manager/lib/features/inspection/screens/vehicle_inspection_capture_screen.dart).
+- **Fix in Database**: Provided [supabase_reclaim_space.sql](file:///home/fuzz/Desktop/flutter_test/expertise_manager/supabase_reclaim_space.sql) to diagnose table sizes, purge Base64 blobs, run `VACUUM FULL`, and verify storage bucket policies.

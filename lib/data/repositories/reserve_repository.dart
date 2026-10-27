@@ -348,9 +348,8 @@ class SupabaseReserveRepository implements ReserveRepository {
               .from('inspection-photos')
               .getPublicUrl(storagePath);
           photoMap[entry.key] = publicUrl;
-        } catch (_) {
-          final b64 = base64Encode(Uint8List.fromList(entry.value));
-          photoMap[entry.key] = 'data:image/jpeg;base64,$b64';
+        } catch (e) {
+          throw AppException('Échec de l\'envoi des photos vers le stockage Supabase: $e');
         }
       }
 

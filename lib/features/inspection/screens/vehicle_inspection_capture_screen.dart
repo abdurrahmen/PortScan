@@ -95,6 +95,8 @@ class _VehicleInspectionCaptureScreenState
             errStr.contains('connexion') ||
             errStr.contains('socket') ||
             errStr.contains('timeout') ||
+            errStr.contains('stockage') ||
+            errStr.contains('storage') ||
             errStr.contains('failed host lookup');
         if (isNetwork) {
           final localDb = ref.read(localDatabaseProvider);

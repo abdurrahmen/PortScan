@@ -536,6 +536,21 @@ CREATE POLICY "allow_authenticated" ON public.reserve_inspections FOR ALL TO aut
 CREATE POLICY "allow_authenticated" ON public.chat_channels       FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
 CREATE POLICY "allow_authenticated" ON public.chat_messages       FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
 
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'notifications') THEN
+    ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY "allow_authenticated" ON public.notifications FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'member_devices') THEN
+    ALTER TABLE public.member_devices ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY "allow_authenticated" ON public.member_devices FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'notification_reads') THEN
+    ALTER TABLE public.notification_reads ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY "allow_authenticated" ON public.notification_reads FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+  END IF;
+END $$;
+
 -- ────────────────────────────────────────────────────────────
 -- 8. REALTIME SUBSCRIPTIONS
 -- ────────────────────────────────────────────────────────────

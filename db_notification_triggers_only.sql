@@ -1,12 +1,20 @@
 -- ════════════════════════════════════════════════════════════
--- PortScan — Notification Triggers
+-- PortScan — Notification Triggers & RLS Policies
 -- Copy-paste this entire file into Supabase SQL Editor and run.
 -- Safe to re-run (uses CREATE OR REPLACE + DROP TRIGGER IF EXISTS).
 -- ════════════════════════════════════════════════════════════
 
+-- 0. Ensure RLS policies exist on notifications
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "allow_authenticated"     ON public.notifications;
+DROP POLICY IF EXISTS "allow_all_notifications" ON public.notifications;
+DROP POLICY IF EXISTS "authenticated_all"       ON public.notifications;
+CREATE POLICY "allow_all_notifications" ON public.notifications
+  FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
+
 -- 1. Boss adds a new vehicle → broadcast notification
 CREATE OR REPLACE FUNCTION public.trg_vehicles_insert_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
   INSERT INTO public.notifications (company_id, type, title, body, data)
   VALUES (
@@ -29,7 +37,7 @@ CREATE TRIGGER trg_vehicles_insert_notification
 
 -- 2. Boss flags a vehicle as urgent/alert
 CREATE OR REPLACE FUNCTION public.trg_vehicles_update_urgent_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
   IF NEW.urgent = true AND (OLD.urgent IS NULL OR OLD.urgent = false) THEN
     INSERT INTO public.notifications (company_id, type, title, body, data)
@@ -54,7 +62,7 @@ CREATE TRIGGER trg_vehicles_update_urgent_notification
 
 -- 3. Reserve item matched on import → targeted to employee
 CREATE OR REPLACE FUNCTION public.trg_reserve_matched_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
   IF NEW.state = 'matched' AND (OLD.state IS NULL OR OLD.state = 'captured') THEN
     INSERT INTO public.notifications (company_id, recipient_member_id, type, title, body, data)
@@ -80,7 +88,7 @@ CREATE TRIGGER trg_reserve_matched_notification
 
 -- 4. Employee adds a vehicle to reserve list
 CREATE OR REPLACE FUNCTION public.trg_reserve_insert_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 DECLARE
   v_member_name TEXT;
 BEGIN
@@ -108,7 +116,7 @@ CREATE TRIGGER trg_reserve_insert_notification
 
 -- 5. Vehicle state changes (from any state to found, or any → done)
 CREATE OR REPLACE FUNCTION public.trg_vehicles_state_change_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 DECLARE
   v_member_name TEXT;
 BEGIN
@@ -149,7 +157,7 @@ CREATE TRIGGER trg_vehicles_state_change_notification
 
 -- 6. Old vehicle inspection submitted
 CREATE OR REPLACE FUNCTION public.trg_inspections_insert_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 DECLARE
   v_member_name TEXT;
   v_vessel_name TEXT;
@@ -191,8 +199,9 @@ CREATE TABLE IF NOT EXISTS public.notification_reads (
 
 ALTER TABLE public.notification_reads ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "authenticated_all" ON public.notification_reads;
-CREATE POLICY "authenticated_all" ON public.notification_reads FOR ALL TO authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "authenticated_all"         ON public.notification_reads;
+DROP POLICY IF EXISTS "allow_all_notification_reads" ON public.notification_reads;
+CREATE POLICY "allow_all_notification_reads" ON public.notification_reads FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
 
 DO $$ BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE public.notification_reads;
@@ -216,5 +225,5 @@ END;
 $$;
 
 -- ════════════════════════════════════════════════════════════
--- DONE — Triggers and reads table installed.
+-- DONE — Triggers and reads table installed with SECURITY DEFINER.
 -- ════════════════════════════════════════════════════════════

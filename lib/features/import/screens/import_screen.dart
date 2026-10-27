@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -13,8 +14,15 @@ import '../notifiers/import_notifier.dart';
 import '../models/import_models.dart';
 import 'review_screen.dart';
 
-class ImportScreen extends ConsumerWidget {
+class ImportScreen extends ConsumerStatefulWidget {
   const ImportScreen({super.key});
+
+  @override
+  ConsumerState<ImportScreen> createState() => _ImportScreenState();
+}
+
+class _ImportScreenState extends ConsumerState<ImportScreen> {
+  bool _isDragging = false;
 
   Future<bool> _handleBackNavigation(BuildContext context, ImportState state, ImportNotifier notifier) async {
     if (state.phase == ImportPhase.processing) {
@@ -65,9 +73,24 @@ class ImportScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final state = ref.watch(importProvider);
     final notifier = ref.read(importProvider.notifier);
+
+    // Listen for error messages (e.g. file selection or parsing failure)
+    ref.listen<ImportState>(importProvider, (previous, next) {
+      if (next.errorMessage != null &&
+          next.errorMessage!.isNotEmpty &&
+          next.errorMessage != previous?.errorMessage) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(next.errorMessage!),
+            backgroundColor: AppColors.error,
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      }
+    });
 
     // If processing is done, we could automatically go to review, 
     // but the state management usually handles the phase switch
@@ -89,12 +112,30 @@ class ImportScreen extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: const PSAppBar(title: 'Importation Documentaire', showBack: true),
-        body: Stack(
-          children: [
-            _buildContent(context, state, notifier),
-            if (state.phase == ImportPhase.processing)
-              _buildProcessingOverlay(context, state),
-          ],
+        body: DropTarget(
+          onDragEntered: (details) {
+            if (state.phase == ImportPhase.idle) {
+              setState(() => _isDragging = true);
+            }
+          },
+          onDragExited: (details) {
+            setState(() => _isDragging = false);
+          },
+          onDragDone: (details) async {
+            setState(() => _isDragging = false);
+            if (state.phase == ImportPhase.idle) {
+              await notifier.addXFiles(details.files);
+            }
+          },
+          child: Stack(
+            children: [
+              _buildContent(context, state, notifier),
+              if (state.phase == ImportPhase.processing)
+                _buildProcessingOverlay(context, state),
+              if (_isDragging)
+                _buildDragOverlay(),
+            ],
+          ),
         ),
         bottomNavigationBar: _buildBottomAction(context, state, notifier),
       ),
@@ -103,12 +144,92 @@ class ImportScreen extends ConsumerWidget {
 
   Widget _buildContent(BuildContext context, ImportState state, ImportNotifier notifier) {
     if (state.fileQueue.isEmpty && state.phase == ImportPhase.idle) {
-      return _buildEmptyState(notifier);
+      return _buildEmptyState(state, notifier);
     }
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
+        if (state.errorMessage != null && state.errorMessage!.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.base),
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: AppColors.error.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+            ),
+            child: Row(
+              children: [
+                const Icon(LucideIcons.alertTriangle, size: 16, color: AppColors.error),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    state.errorMessage!,
+                    style: AppTypography.body12.copyWith(color: AppColors.error),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        // Compact drag & drop box above queue
+        InkWell(
+          onTap: notifier.pickFiles,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _isDragging ? AppColors.primary : AppColors.border,
+                width: _isDragging ? 2 : 1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.02),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySubtle,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(LucideIcons.uploadCloud, size: 20, color: AppColors.primary),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Glissez d\'autres fichiers ou cliquez ici',
+                        style: AppTypography.body13.copyWith(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'PDF, JPG, PNG, WEBP, DOCX, CSV',
+                        style: AppTypography.body12.copyWith(color: AppColors.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(LucideIcons.plus, size: 18, color: AppColors.primary),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
         Row(
            mainAxisAlignment: MainAxisAlignment.spaceBetween,
            children: [
@@ -120,7 +241,7 @@ class ImportScreen extends ConsumerWidget {
                TextButton.icon(
                  onPressed: notifier.pickFiles,
                  icon: const Icon(LucideIcons.plus),
-                 label: const Text('Ajouter'),
+                 label: const Text('Parcourir'),
                ),
            ],
         ),
@@ -135,7 +256,7 @@ class ImportScreen extends ConsumerWidget {
           ),
           child: Row(
             children: [
-              Icon(LucideIcons.info, size: 16, color: AppColors.primary),
+              const Icon(LucideIcons.info, size: 16, color: AppColors.primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -161,47 +282,197 @@ class ImportScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState(ImportNotifier notifier) {
+  Widget _buildEmptyState(ImportState state, ImportNotifier notifier) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(24),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (state.errorMessage != null && state.errorMessage!.isNotEmpty) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 24),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(LucideIcons.alertTriangle, color: AppColors.error, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        state.errorMessage!,
+                        style: AppTypography.body13.copyWith(color: AppColors.error),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            // ── Drag & Drop Box ──────────────────────────────────────────
+            InkWell(
+              onTap: notifier.pickFiles,
+              borderRadius: BorderRadius.circular(20),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: double.infinity,
+                constraints: const BoxConstraints(maxWidth: 580),
+                padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 28),
+                decoration: BoxDecoration(
+                  color: _isDragging
+                      ? AppColors.primary.withValues(alpha: 0.08)
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: _isDragging
+                        ? AppColors.primary
+                        : AppColors.primary.withValues(alpha: 0.35),
+                    width: _isDragging ? 2.5 : 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: _isDragging ? 0.18 : 0.04),
+                      blurRadius: _isDragging ? 24 : 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedScale(
+                      scale: _isDragging ? 1.15 : 1.0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Container(
+                        padding: const EdgeInsets.all(22),
+                        decoration: BoxDecoration(
+                          color: _isDragging ? AppColors.primary : AppColors.primarySubtle,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          _isDragging ? LucideIcons.fileDown : LucideIcons.uploadCloud,
+                          size: 44,
+                          color: _isDragging ? Colors.white : AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      _isDragging
+                          ? 'Déposez vos fichiers ici !'
+                          : 'Glissez & déposez vos fichiers ici',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.heading20.copyWith(
+                        color: _isDragging ? AppColors.primary : AppColors.textPrimary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'ou cliquez pour parcourir les documents depuis votre appareil',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 24),
+                    ElevatedButton.icon(
+                      onPressed: notifier.pickFiles,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 15),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        elevation: 0,
+                      ),
+                      icon: const Icon(LucideIcons.filePlus2, size: 20),
+                      label: const Text(
+                        'Sélectionner des fichiers',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        _buildFormatPill('PDF'),
+                        _buildFormatPill('Images (JPG, PNG)'),
+                        _buildFormatPill('Word (DOCX)'),
+                        _buildFormatPill('Excel / CSV'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ).animate().fadeIn(duration: 400.ms).scale(begin: const Offset(0.96, 0.96)),
+      ),
+    );
+  }
+
+  Widget _buildFormatPill(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.primarySubtle,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: AppTypography.labelSmall.copyWith(
+          color: AppColors.primary,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDragOverlay() {
+    return Positioned.fill(
+      child: Container(
+        color: AppColors.primary.withValues(alpha: 0.92),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
             decoration: BoxDecoration(
-              color: AppColors.primarySubtle,
-              shape: BoxShape.circle,
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.25),
+                  blurRadius: 30,
+                  offset: const Offset(0, 10),
+                ),
+              ],
             ),
-            child: Icon(LucideIcons.sparkles, size: 48, color: AppColors.primary),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Prêt à importer ?',
-            style: AppTypography.heading24.copyWith(color: AppColors.textPrimary),
-          ),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 40),
-            child: Text(
-              'Sélectionnez des BL, listes de colisage ou photos de véhicules pour extraire les VINs automatiquement.',
-              textAlign: TextAlign.center,
-              style: AppTypography.body16.copyWith(color: AppColors.textSecondary),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(LucideIcons.fileDown, size: 56, color: AppColors.primary),
+                const SizedBox(height: 16),
+                Text(
+                  'Déposez vos fichiers ici',
+                  style: AppTypography.heading20.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Ils seront ajoutés automatiquement à la file d\'import',
+                  style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 32),
-          ElevatedButton.icon(
-            onPressed: notifier.pickFiles,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            icon: const Icon(LucideIcons.filePlus2),
-            label: const Text('Sélectionner des fichiers', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ).animate().fadeIn(duration: 400.ms).scale(begin: const Offset(0.95, 0.95)),
+        ),
+      ),
     );
   }
 
@@ -276,7 +547,7 @@ class ImportScreen extends ConsumerWidget {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   children: [
-                    Icon(LucideIcons.alertTriangle, size: 14, color: AppColors.warning),
+                    const Icon(LucideIcons.alertTriangle, size: 14, color: AppColors.warning),
                     const SizedBox(width: 6),
                     Text(
                       'Renseignez le transitaire de chaque fichier pour continuer.',
@@ -447,7 +718,7 @@ class _FileQueueItemState extends ConsumerState<_FileQueueItem> {
                   )
                 : Row(
                     children: [
-                      Icon(LucideIcons.building2,
+                      const Icon(LucideIcons.building2,
                           size: 14, color: AppColors.textMuted),
                       const SizedBox(width: 8),
                       Text(

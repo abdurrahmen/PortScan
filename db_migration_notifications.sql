@@ -110,7 +110,7 @@ END $$;
 -- transition it to 'matched'. Only updates state = 'captured' rows
 -- (idempotent — already-matched rows are never re-processed).
 CREATE OR REPLACE FUNCTION public.trg_vehicle_insert_match_reserve_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 DECLARE
   v_reserve public.reserve_inspections%ROWTYPE;
 BEGIN
@@ -177,7 +177,7 @@ $$;
 
 -- Trigger 9.1: Boss adds a new vehicle (vehicles INSERT)
 CREATE OR REPLACE FUNCTION public.trg_vehicles_insert_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
   INSERT INTO public.notifications (company_id, type, title, body, data)
   VALUES (
@@ -200,7 +200,7 @@ CREATE TRIGGER trg_vehicles_insert_notification
 
 -- Trigger 9.2: Boss flags a vehicle as alert (vehicles urgent flag update)
 CREATE OR REPLACE FUNCTION public.trg_vehicles_update_urgent_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
   IF NEW.urgent = true AND (OLD.urgent IS NULL OR OLD.urgent = false) THEN
     INSERT INTO public.notifications (company_id, type, title, body, data)
@@ -225,7 +225,7 @@ CREATE TRIGGER trg_vehicles_update_urgent_notification
 
 -- Trigger 9.3: Reserve item matched on import
 CREATE OR REPLACE FUNCTION public.trg_reserve_matched_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
   IF NEW.state = 'matched' AND (OLD.state IS NULL OR OLD.state = 'captured') THEN
     INSERT INTO public.notifications (company_id, recipient_member_id, type, title, body, data)
@@ -251,7 +251,7 @@ CREATE TRIGGER trg_reserve_matched_notification
 
 -- Trigger 9.4: Employee adds a new vehicle to reserve list (reserve_inspections INSERT)
 CREATE OR REPLACE FUNCTION public.trg_reserve_insert_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 DECLARE
   v_member_name TEXT;
 BEGIN
@@ -279,7 +279,7 @@ CREATE TRIGGER trg_reserve_insert_notification
 
 -- Trigger 9.5: Vehicle state changes from any state to found or done
 CREATE OR REPLACE FUNCTION public.trg_vehicles_state_change_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 DECLARE
   v_member_name TEXT;
 BEGIN
@@ -320,7 +320,7 @@ CREATE TRIGGER trg_vehicles_state_change_notification
 
 -- Trigger 9.6: Inspections insert of type 'ancienne' (old vehicle inspected)
 CREATE OR REPLACE FUNCTION public.trg_inspections_insert_notification_fn()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 DECLARE
   v_member_name TEXT;
   v_vessel_name TEXT;
@@ -366,7 +366,7 @@ CREATE TABLE IF NOT EXISTS public.notification_reads (
 ALTER TABLE public.notification_reads ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "authenticated_all" ON public.notification_reads;
-CREATE POLICY "authenticated_all" ON public.notification_reads FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "authenticated_all" ON public.notification_reads FOR ALL TO authenticated, anon USING (true) WITH CHECK (true);
 
 DO $$ BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE public.notification_reads;

@@ -98,7 +98,7 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
 
       _cameraCtrl = CameraController(
         backCamera,
-        ResolutionPreset.high,
+        ResolutionPreset.veryHigh,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
@@ -145,9 +145,9 @@ class _PersistentCaptureViewState extends State<PersistentCaptureView>
       final compressed = await FlutterImageCompress.compressAndGetFile(
         file.path,
         outPath,
-        quality: 85,
-        minWidth: 1920,
-        minHeight: 1920,
+        quality: 75,
+        minWidth: 1280,
+        minHeight: 1280,
       );
       if (compressed == null) throw Exception('Compress returned null');
 

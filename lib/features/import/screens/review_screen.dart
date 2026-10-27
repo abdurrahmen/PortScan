@@ -6,7 +6,6 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/ps_app_bar.dart';
 import '../notifiers/import_notifier.dart';
 import '../models/import_models.dart';
@@ -66,8 +65,30 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Import terminé'),
-            content: Text(msg),
+            title: Text(failed > 0 && next.importedCount == 0 ? 'Échec de l\'import' : 'Import terminé'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(msg),
+                if (failed > 0 && next.errorMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                    ),
+                    child: Text(
+                      'Détail : ${next.errorMessage}',
+                      style: const TextStyle(fontSize: 12, color: Colors.red),
+                    ),
+                  ),
+                ],
+              ],
+            ),
             actions: [
               TextButton(
                 onPressed: () {
@@ -349,7 +370,7 @@ class _VehicleCard extends ConsumerWidget {
                   children: [
                     if (!isAddingNew) ...[
                       DropdownButtonFormField<String>(
-                        value: hasMatch
+                        initialValue: hasMatch
                             ? vessels.firstWhere((v) => v.name.trim().toLowerCase() == selectedVessel?.trim().toLowerCase()).name
                             : (vessels.isNotEmpty ? vessels.first.name : null),
                         hint: const Text('Sélectionner un navire'),

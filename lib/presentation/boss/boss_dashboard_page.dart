@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -28,14 +29,9 @@ class BossDashboardPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final width = MediaQuery.of(context).size.width;
-    final isDesktop = width > AppSpacing.breakpointTablet;
-    final isMobile = width < AppSpacing.breakpointMobile;
+    final isDesktop = context.isDesktop;
 
     final vehiclesAsync = ref.watch(vehiclesStreamProvider);
-    final vesselsAsync = ref.watch(vesselsStreamProvider);
-    final inspectionsAsync = ref.watch(inspectionsStreamProvider);
-    final membersAsync = ref.watch(membersProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -44,38 +40,38 @@ class BossDashboardPage extends ConsumerWidget {
         actions: [
           IconButton(
             icon: const Icon(LucideIcons.bell),
+            tooltip: 'Notifications',
             onPressed: () {},
           ),
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Row 1: KPIs
-            vehiclesAsync.when(
-              data: (vehicles) {
-                final totalVehicles = vehicles.length;
-                final foundVehicles = vehicles.where((v) => v.status == VehicleStatus.fait).length;
-                final pendingVehicles = vehicles.where((v) => v.status == VehicleStatus.enAttente).length;
-                final completionRate = totalVehicles == 0 ? 0.0 : (foundVehicles / totalVehicles);
-                final completionPct = (completionRate * 100).round();
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+        child: ResponsiveContent(
+          maxWidth: AppBreakpoints.maxContentWidth,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Row 1: KPIs
+              vehiclesAsync.when(
+                data: (vehicles) {
+                  final totalVehicles = vehicles.length;
+                  final foundVehicles = vehicles.where((v) => v.status == VehicleStatus.fait).length;
+                  final pendingVehicles = vehicles.where((v) => v.status == VehicleStatus.enAttente).length;
+                  final completionRate = totalVehicles == 0 ? 0.0 : (foundVehicles / totalVehicles);
+                  final completionPct = (completionRate * 100).round();
 
-                final totalAnciennes = vehicles.where((v) => v.type == VehicleType.ancienne).length;
-                final foundAnciennes = vehicles.where((v) => v.type == VehicleType.ancienne && v.status == VehicleStatus.fait).length;
-                final pctAnciennes = totalAnciennes == 0 ? 0.0 : (foundAnciennes / totalAnciennes);
+                  final totalAnciennes = vehicles.where((v) => v.type == VehicleType.ancienne).length;
+                  final foundAnciennes = vehicles.where((v) => v.type == VehicleType.ancienne && v.status == VehicleStatus.fait).length;
+                  final pctAnciennes = totalAnciennes == 0 ? 0.0 : (foundAnciennes / totalAnciennes);
 
-                return LayoutBuilder(builder: (context, constraints) {
-                  final cols = isDesktop ? 4 : (isMobile ? 1 : 2);
-                  final ratio = isMobile ? 2.5 : 1.3;
-                  return GridView.count(
-                    crossAxisCount: cols,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: AppSpacing.base,
-                    crossAxisSpacing: AppSpacing.base,
-                    childAspectRatio: ratio,
+                  return ResponsiveGrid(
+                    mobileColumns: 1,
+                    tabletColumns: 2,
+                    desktopColumns: 4,
+                    spacing: AppSpacing.base,
+                    runSpacing: AppSpacing.base,
                     children: [
                       KPICard(
                         value: foundVehicles,
@@ -105,11 +101,10 @@ class BossDashboardPage extends ConsumerWidget {
                       ),
                     ],
                   );
-                });
-              },
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, _) => Center(child: Text('Erreur: $err', style: const TextStyle(color: AppColors.error))),
-            ),
+                },
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (err, _) => Center(child: Text('Erreur: $err', style: const TextStyle(color: AppColors.error))),
+              ),
             const SizedBox(height: AppSpacing.xl),
 
             // Row 2: Charts
@@ -206,7 +201,7 @@ class BossDashboardPage extends ConsumerWidget {
                       } catch (e) {
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(e.toString()), backgroundColor: const Color(0xFFEF4444)),
+                            SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
                           );
                         }
                       }
@@ -218,8 +213,9 @@ class BossDashboardPage extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildBarChart(WidgetRef ref) {
     final vesselsAsync = ref.watch(vesselsStreamProvider);
@@ -253,7 +249,7 @@ class BossDashboardPage extends ConsumerWidget {
                   BarChartData(
                     alignment: BarChartAlignment.spaceAround,
                     maxY: 100,
-                    barTouchData: BarTouchData(enabled: false),
+                    barTouchData: const BarTouchData(enabled: false),
                     titlesData: FlTitlesData(
                       show: true,
                       bottomTitles: AxisTitles(
@@ -619,7 +615,7 @@ class BossDashboardPage extends ConsumerWidget {
                     gridData: FlGridData(
                       show: true,
                       drawVerticalLine: false,
-                      getDrawingHorizontalLine: (_) => FlLine(color: AppColors.border, strokeWidth: 1),
+                      getDrawingHorizontalLine: (_) => const FlLine(color: AppColors.border, strokeWidth: 1),
                     ),
                     borderData: FlBorderData(show: false),
                     titlesData: FlTitlesData(

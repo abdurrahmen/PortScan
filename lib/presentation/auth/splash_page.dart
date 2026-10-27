@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/services/session_service.dart';
 
@@ -28,15 +29,16 @@ class _SplashPageState extends ConsumerState<SplashPage> {
 
     final sessionNotifier = ref.read(sessionProvider.notifier);
     await sessionNotifier.init();
+    if (!mounted) return;
 
     final session = ref.read(sessionProvider);
     if (session == null || session.companyId.isEmpty) {
-      Navigator.of(context).pushReplacementNamed('/welcome');
+      if (mounted) Navigator.of(context).pushReplacementNamed('/welcome');
       return;
     }
 
     if (session.memberId.isEmpty) {
-      Navigator.of(context).pushReplacementNamed('/select-profile');
+      if (mounted) Navigator.of(context).pushReplacementNamed('/select-profile');
       return;
     }
 
@@ -51,13 +53,14 @@ class _SplashPageState extends ConsumerState<SplashPage> {
 
       if (mRow == null || mRow['active'] != true) {
         await sessionNotifier.logout();
-        Navigator.of(context).pushReplacementNamed('/welcome');
+        if (mounted) Navigator.of(context).pushReplacementNamed('/welcome');
         return;
       }
     } catch (_) {
       // Offline fallback: assume it is fine
     }
 
+    if (!mounted) return;
     final route = session.role == 'boss' ? '/boss' : '/employee';
     Navigator.of(context).pushReplacementNamed(route);
   }
@@ -72,21 +75,21 @@ class _SplashPageState extends ConsumerState<SplashPage> {
           children: [
             Text(
               'PortScan',
-              style: AppTypography.heading28.copyWith(color: AppColors.textPrimary),
+              style: AppTypography.heading32.copyWith(color: AppColors.primaryDark),
             )
                 .animate()
-                .fadeIn(duration: 600.ms, curve: Curves.easeOut),
-            const SizedBox(height: 8),
+                .fadeIn(duration: 600.ms, curve: AppSpacing.curveDecelerate),
+            const SizedBox(height: AppSpacing.sm),
             Text(
               'Gestion logistique portuaire',
-              style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
+              style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
             )
                 .animate()
-                .fadeIn(duration: 600.ms, delay: 200.ms, curve: Curves.easeOut),
-            const SizedBox(height: 8),
+                .fadeIn(duration: 600.ms, delay: 200.ms, curve: AppSpacing.curveDecelerate),
+            const SizedBox(height: AppSpacing.sm),
             Text(
               'Agent Push Test',
-              style: AppTypography.body13.copyWith(color: AppColors.textSecondary),
+              style: AppTypography.caption.copyWith(color: AppColors.textMuted),
             ),
           ],
         ),

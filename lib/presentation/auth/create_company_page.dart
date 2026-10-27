@@ -260,6 +260,8 @@ class _CreateCompanyPageState extends ConsumerState<CreateCompanyPage> {
             onChanged: (val) {
               if (val.isNotEmpty && i < 3) {
                 focusNodes[i + 1].requestFocus();
+              } else if (val.isEmpty && i > 0) {
+                focusNodes[i - 1].requestFocus();
               }
             },
           ),

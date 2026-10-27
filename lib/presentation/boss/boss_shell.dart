@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
@@ -24,11 +25,13 @@ class BossShell extends ConsumerStatefulWidget {
 }
 
 class _BossShellState extends ConsumerState<BossShell> {
+  static const int _homeTab = 0;
+  static const int _importTab = 2;
 
   Future<bool> _onWillPop() async {
     final currentIndex = ref.read(bossNavProvider).tabIndex;
-    if (currentIndex != 0) {
-      ref.read(bossNavProvider.notifier).selectTab(0);
+    if (currentIndex != _homeTab) {
+      ref.read(bossNavProvider.notifier).selectTab(_homeTab);
 
       return false;
     }
@@ -53,6 +56,8 @@ class _BossShellState extends ConsumerState<BossShell> {
     return shouldExit ?? false;
   }
 
+  void _goHome() => ref.read(bossNavProvider.notifier).selectTab(_homeTab);
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
@@ -62,7 +67,7 @@ class _BossShellState extends ConsumerState<BossShell> {
     final List<Widget> pages = [
       const BossDashboardPage(),
       const VesselsListPage(),
-      const ImportScreen(),
+      ImportScreen(onExit: _goHome),
       ChatListScreen(currentMemberId: memberId),
       const TeamCategoriesPage(),
       const ReportsPage(),
@@ -77,8 +82,13 @@ class _BossShellState extends ConsumerState<BossShell> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final shouldPop = await _onWillPop();
-        if (shouldPop && context.mounted) Navigator.of(context).maybePop();
+        // The Import tab owns its back handling (confirmation dialogs, then
+        // onExit → Home). Handling it here too would race the dialog.
+        if (ref.read(bossNavProvider).tabIndex == _importTab) return;
+        final shouldExit = await _onWillPop();
+        // Never pop this route: it is the only one on the stack. Calling
+        // maybePop() would just re-enter this callback.
+        if (shouldExit) await SystemNavigator.pop();
       },
       child: PSAdaptiveNav(
       items: [

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
@@ -23,12 +24,14 @@ class EmployeeShell extends ConsumerStatefulWidget {
 }
 
 class _EmployeeShellState extends ConsumerState<EmployeeShell> {
+  static const int _homeTab = 0;
+  static const int _importTab = 2;
 
   Future<bool> _onWillPop() async {
     final nav = ref.read(employeeNavProvider);
-    if (nav.tabIndex != 0) {
+    if (nav.tabIndex != _homeTab) {
       // Not on home — go back to home tab
-      ref.read(employeeNavProvider.notifier).selectTab(0);
+      ref.read(employeeNavProvider.notifier).selectTab(_homeTab);
       return false;
     }
     // Already on home — ask confirmation
@@ -53,6 +56,8 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
     return shouldExit ?? false;
   }
 
+  void _goHome() => ref.read(employeeNavProvider.notifier).selectTab(_homeTab);
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
@@ -64,7 +69,7 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
     final pages = [
       const EmployeeHomePage(),                          // 0
       const SearchPage(),                                 // 1
-      const ImportScreen(),                              // 2
+      ImportScreen(onExit: _goHome),                     // 2
       ChatListScreen(currentMemberId: memberId),          // 3
       const MyReservePage(),                             // 4
       const HistoryPage(),                               // 5
@@ -75,11 +80,13 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final shouldPop = await _onWillPop();
-        if (shouldPop && context.mounted) {
-          // Let the system handle the exit
-          Navigator.of(context).maybePop();
-        }
+        // The Import tab owns its back handling (confirmation dialogs, then
+        // onExit → Home). Handling it here too would race the dialog.
+        if (ref.read(employeeNavProvider).tabIndex == _importTab) return;
+        final shouldExit = await _onWillPop();
+        // Never pop this route: it is the only one on the stack. Calling
+        // maybePop() would just re-enter this callback.
+        if (shouldExit) await SystemNavigator.pop();
       },
       child: OnboardingOverlay(
         child: PSAdaptiveNav(

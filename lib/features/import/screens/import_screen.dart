@@ -15,7 +15,17 @@ import '../models/import_models.dart';
 import 'review_screen.dart';
 
 class ImportScreen extends ConsumerStatefulWidget {
-  const ImportScreen({super.key});
+  const ImportScreen({super.key, this.onExit});
+
+  /// Called when the user leaves the import page (AppBar back, Android
+  /// system back, browser back).
+  ///
+  /// When the screen is embedded as a shell tab it is NOT its own route, so
+  /// popping the navigator would remove the whole shell and leave an empty
+  /// navigation stack. Shells therefore pass a callback that switches back to
+  /// the Home tab. When `null` (screen pushed as a standalone route) the
+  /// route itself is popped.
+  final VoidCallback? onExit;
 
   @override
   ConsumerState<ImportScreen> createState() => _ImportScreenState();
@@ -23,6 +33,35 @@ class ImportScreen extends ConsumerStatefulWidget {
 
 class _ImportScreenState extends ConsumerState<ImportScreen> {
   bool _isDragging = false;
+  bool _exitInProgress = false;
+
+  /// Single entry point for every "back" gesture. Guards against re-entry
+  /// (e.g. double back press while the confirmation dialog is open) and
+  /// against using [context] after the widget was disposed.
+  Future<void> _requestExit() async {
+    if (_exitInProgress) return;
+    _exitInProgress = true;
+    try {
+      // Read fresh state: the value captured in build() may be stale.
+      final state = ref.read(importProvider);
+      final notifier = ref.read(importProvider.notifier);
+      final shouldLeave = await _handleBackNavigation(context, state, notifier);
+      if (!shouldLeave || !mounted) return;
+      final onExit = widget.onExit;
+      if (onExit != null) {
+        onExit();
+      } else {
+        final navigator = Navigator.of(context);
+        if (navigator.canPop()) {
+          navigator.pop();
+        } else {
+          navigator.pushReplacementNamed('/');
+        }
+      }
+    } finally {
+      _exitInProgress = false;
+    }
+  }
 
   Future<bool> _handleBackNavigation(BuildContext context, ImportState state, ImportNotifier notifier) async {
     if (state.phase == ImportPhase.processing) {
@@ -102,16 +141,17 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (didPop, result) async {
+      onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        final shouldPop = await _handleBackNavigation(context, state, notifier);
-        if (shouldPop && context.mounted) {
-          Navigator.of(context).pop();
-        }
+        _requestExit();
       },
       child: Scaffold(
         backgroundColor: AppColors.background,
-        appBar: const PSAppBar(title: 'Importation Documentaire', showBack: true),
+        appBar: PSAppBar(
+          title: 'Importation Documentaire',
+          showBack: true,
+          onBack: _requestExit,
+        ),
         body: DropTarget(
           onDragEntered: (details) {
             if (state.phase == ImportPhase.idle) {

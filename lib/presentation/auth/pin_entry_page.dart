@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -16,6 +18,7 @@ class PinEntryPage extends ConsumerStatefulWidget {
 }
 
 class _PinEntryPageState extends ConsumerState<PinEntryPage> with SingleTickerProviderStateMixin {
+  final FocusNode _focusNode = FocusNode();
   String _pin = '';
   bool _error = false;
   bool _isLoading = false;
@@ -54,8 +57,19 @@ class _PinEntryPageState extends ConsumerState<PinEntryPage> with SingleTickerPr
 
   @override
   void dispose() {
+    _focusNode.dispose();
     _shakeController.dispose();
     super.dispose();
+  }
+
+  void _handleKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent) return;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.backspace || key == LogicalKeyboardKey.delete) {
+      _onKeyTap('delete');
+    } else if (event.character != null && RegExp(r'^[0-9]$').hasMatch(event.character!)) {
+      _onKeyTap(event.character!);
+    }
   }
 
   void _onKeyTap(String key) {
@@ -146,90 +160,108 @@ class _PinEntryPageState extends ConsumerState<PinEntryPage> with SingleTickerPr
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Column(
-          children: [
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new, size: 20),
-                onPressed: () => Navigator.of(context).pushReplacementNamed('/select-profile'),
-              ),
-            ),
-            const Spacer(),
-            // Avatar
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: bgColor,
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Text(
-                  member?.initials ?? '??',
-                  style: AppTypography.heading24.copyWith(color: textColor),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              member?.name ?? 'Utilisateur',
-              style: AppTypography.heading18.copyWith(color: AppColors.textPrimary),
-            ),
-            const SizedBox(height: AppSpacing.xxl),
-            // PIN dots
-            AnimatedBuilder(
-              animation: _shakeAnimation,
-              builder: (context, child) {
-                final offset = _shakeAnimation.value * 12 *
-                    ((_shakeController.value * 6).toInt().isEven ? 1 : -1);
-                return Transform.translate(
-                  offset: Offset(offset, 0),
-                  child: child,
-                );
-              },
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(4, (i) {
-                  final filled = i < _pin.length;
-                  return Container(
-                    width: 16,
-                    height: 16,
-                    margin: EdgeInsets.only(right: i < 3 ? 16 : 0),
+        child: KeyboardListener(
+          focusNode: _focusNode,
+          autofocus: true,
+          onKeyEvent: _handleKeyEvent,
+          child: SingleChildScrollView(
+            child: ResponsiveContent(
+              maxWidth: 420,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.base),
+              child: Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+                      mouseCursor: SystemMouseCursors.click,
+                      tooltip: 'Retour aux profils',
+                      onPressed: () => Navigator.of(context).pushReplacementNamed('/select-profile'),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  // Avatar
+                  Container(
+                    width: 80,
+                    height: 80,
                     decoration: BoxDecoration(
-                      color: _error
-                          ? AppColors.error
-                          : filled
-                              ? AppColors.primary
-                              : Colors.transparent,
+                      color: bgColor,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: _error
-                            ? AppColors.error
-                            : filled
-                                ? AppColors.primary
-                                : AppColors.border,
-                        width: 2,
+                    ),
+                    child: Center(
+                      child: Text(
+                        member?.initials ?? '??',
+                        style: AppTypography.heading24.copyWith(color: textColor),
                       ),
                     ),
-                  );
-                }),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    member?.name ?? 'Utilisateur',
+                    style: AppTypography.heading18.copyWith(color: AppColors.textPrimary),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppSpacing.xxl),
+                  // PIN dots
+                  AnimatedBuilder(
+                    animation: _shakeAnimation,
+                    builder: (context, child) {
+                      final offset = _shakeAnimation.value * 12 *
+                          ((_shakeController.value * 6).toInt().isEven ? 1 : -1);
+                      return Transform.translate(
+                        offset: Offset(offset, 0),
+                        child: child,
+                      );
+                    },
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(4, (i) {
+                        final filled = i < _pin.length;
+                        return Container(
+                          width: 16,
+                          height: 16,
+                          margin: EdgeInsets.only(right: i < 3 ? 16 : 0),
+                          decoration: BoxDecoration(
+                            color: _error
+                                ? AppColors.error
+                                : filled
+                                    ? AppColors.primary
+                                    : Colors.transparent,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _error
+                                  ? AppColors.error
+                                  : filled
+                                      ? AppColors.primary
+                                      : AppColors.border,
+                              width: 2,
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                  if (_error) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      'Code incorrect',
+                      style: AppTypography.body13.copyWith(color: AppColors.error),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      'Entrez votre code PIN à 4 chiffres',
+                      style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xxl),
+                  // Keypad
+                  _buildKeypad(),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
               ),
             ),
-            if (_error) ...[
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'Code incorrect',
-                style: AppTypography.body13.copyWith(color: AppColors.error),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            const Spacer(),
-            // Keypad
-            _buildKeypad(),
-            const SizedBox(height: AppSpacing.xxl),
-          ],
+          ),
         ),
       ),
     );
@@ -243,63 +275,53 @@ class _PinEntryPageState extends ConsumerState<PinEntryPage> with SingleTickerPr
       ['', '0', 'delete'],
     ];
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxxl),
-      child: Column(
-        children: keys.map((row) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: row.map((key) {
-                if (key.isEmpty) {
-                  return const SizedBox(width: 64, height: 64);
-                }
-                return _KeypadButton(
+    return Column(
+      children: keys.map((row) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: row.map((key) {
+              if (key.isEmpty) {
+                return const SizedBox(width: 76, height: 64);
+              }
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: _KeypadButton(
                   label: key,
                   onTap: () => _onKeyTap(key),
-                );
-              }).toList(),
-            ),
-          );
-        }).toList(),
-      ),
+                ),
+              );
+            }).toList(),
+          ),
+        );
+      }).toList(),
     );
   }
 }
 
-class _KeypadButton extends StatefulWidget {
+class _KeypadButton extends StatelessWidget {
   const _KeypadButton({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
 
   @override
-  State<_KeypadButton> createState() => _KeypadButtonState();
-}
-
-class _KeypadButtonState extends State<_KeypadButton> {
-  bool _pressing = false;
-
-  @override
   Widget build(BuildContext context) {
-    final isDelete = widget.label == 'delete';
+    final isDelete = label == 'delete';
 
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _pressing = true),
-      onTapUp: (_) {
-        setState(() => _pressing = false);
-        widget.onTap();
-      },
-      onTapCancel: () => setState(() => _pressing = false),
-      child: AnimatedScale(
-        scale: _pressing ? 0.95 : 1.0,
-        duration: const Duration(milliseconds: 80),
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
+        hoverColor: AppColors.primarySubtle.withValues(alpha: 0.5),
+        mouseCursor: SystemMouseCursors.click,
         child: Container(
           width: 64,
           height: 64,
           decoration: BoxDecoration(
-            color: _pressing ? AppColors.primarySubtle : AppColors.surface,
             borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
             border: Border.all(color: AppColors.border),
           ),
@@ -307,7 +329,7 @@ class _KeypadButtonState extends State<_KeypadButton> {
             child: isDelete
                 ? const Icon(Icons.backspace_outlined, size: 22, color: AppColors.textSecondary)
                 : Text(
-                    widget.label,
+                    label,
                     style: AppTypography.heading20.copyWith(color: AppColors.textPrimary),
                   ),
           ),

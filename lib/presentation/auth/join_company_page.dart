@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:toastification/toastification.dart';
+import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -80,11 +81,10 @@ class _JoinCompanyPageState extends ConsumerState<JoinCompanyPage> {
       backgroundColor: AppColors.background,
       appBar: const PSAppBar(title: 'Rejoindre une entreprise', showBack: true),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: PSCard(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+        child: ResponsiveContent(
+          maxWidth: 440,
+          child: PSCard(
               child: Column(
                 children: [
                   const SizedBox(height: AppSpacing.base),
@@ -172,8 +172,7 @@ class _JoinCompanyPageState extends ConsumerState<JoinCompanyPage> {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
 

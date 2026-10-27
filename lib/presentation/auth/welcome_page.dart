@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/responsive/responsive_layout.dart';
 import '../../core/widgets/ps_button.dart';
 
 /// A2 — Welcome screen: "Bienvenue" heading + two CTAs.
@@ -15,9 +16,11 @@ class WelcomePage extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-          child: Column(
+        child: Center(
+          child: ResponsiveContent(
+            maxWidth: 480,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+            child: Column(
             children: [
               const Spacer(flex: 2),
               Text(
@@ -55,6 +58,7 @@ class WelcomePage extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 }

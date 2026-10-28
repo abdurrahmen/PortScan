@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
+import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -11,7 +12,9 @@ import '../../core/widgets/ps_app_bar.dart';
 import '../../core/widgets/ps_button.dart';
 import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_chip.dart';
+import '../../core/widgets/ps_empty_state.dart';
 import '../../core/widgets/ps_input.dart';
+import '../../core/widgets/ps_progress.dart';
 import '../../core/widgets/vehicle_detail_sheet.dart';
 import '../../core/widgets/vehicle_list_row.dart';
 import '../../data/models.dart';
@@ -47,8 +50,19 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final inspectionsAsync = ref.watch(inspectionsStreamProvider);
 
     return inspectionsAsync.when(
-      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (err, _) => Scaffold(body: Center(child: Text('Erreur: $err'))),
+      loading: () => const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(child: PSLoadingState(message: 'Chargement de l\'historique...')),
+      ),
+      error: (err, _) => Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: PSErrorState(
+            message: err.toString(),
+            onRetry: () => ref.refresh(inspectionsStreamProvider),
+          ),
+        ),
+      ),
       data: (allInspections) {
         List<Inspection> filtered = memberName.isEmpty
             ? allInspections
@@ -77,7 +91,6 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   }
 
   Widget _buildBody(BuildContext context, List<Inspection> filtered) {
-
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: PSAppBar(
@@ -86,60 +99,63 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           IconButton(icon: const Icon(LucideIcons.share2), onPressed: () {}),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.base),
-            child: Column(
-              children: [
-                PSSearchBar(
-                  controller: _searchCtrl,
-                  hint: 'Rechercher...',
-                  onChanged: (v) => setState(() {}),
-                ),
-                const SizedBox(height: AppSpacing.base),
-                SizedBox(
-                  height: 32,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      _buildFilterChip(0, 'Tous'),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(1, 'Récente'),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(2, 'Ancienne'),
-                    ],
+      body: ResponsiveContent(
+        maxWidth: 1000,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.base),
+              child: Column(
+                children: [
+                  PSSearchBar(
+                    controller: _searchCtrl,
+                    hint: 'Rechercher...',
+                    onChanged: (v) => setState(() {}),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: () async {
-                ref.invalidate(inspectionsStreamProvider);
-              },
-              child: filtered.isEmpty
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
+                  const SizedBox(height: AppSpacing.base),
+                  SizedBox(
+                    height: 32,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
                       children: [
-                        SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.4,
-                          child: Center(
-                            child: Text(
-                              'Aucune inspection trouvée',
-                              style: AppTypography.body14.copyWith(color: AppColors.textSecondary),
+                        _buildFilterChip(0, 'Tous'),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(1, 'Récente'),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(2, 'Ancienne'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () async {
+                  ref.invalidate(inspectionsStreamProvider);
+                },
+                child: filtered.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: const [
+                          Padding(
+                            padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+                            child: Center(
+                              child: PSEmptyState(
+                                icon: LucideIcons.history,
+                                title: 'Aucune inspection',
+                                subtitle: 'Vos inspections terminées apparaîtront ici.',
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    )
-                  : ListView.separated(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(AppSpacing.base),
-                      itemCount: filtered.length,
-                    separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
+                        ],
+                      )
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(AppSpacing.base),
+                        itemCount: filtered.length,
+                        separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.base),
                     itemBuilder: (context, index) {
                       final insp = filtered[index];
                           return PSCard(
@@ -166,9 +182,9 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                                   Row(
                                     children: [
                                       if (insp.type == VehicleType.recente)
-                                        PSChip(label: 'Récente', variant: PSChipVariant.vehicleRecente, icon: LucideIcons.car)
+                                        const PSChip(label: 'Récente', variant: PSChipVariant.vehicleRecente, icon: LucideIcons.car)
                                       else
-                                        PSChip(label: 'Ancienne', variant: PSChipVariant.vehicleAncienne, icon: LucideIcons.wrench),
+                                        const PSChip(label: 'Ancienne', variant: PSChipVariant.vehicleAncienne, icon: LucideIcons.wrench),
                                       const SizedBox(width: AppSpacing.sm),
                                       if (insp.categoryName != null)
                                         PSChip(label: insp.categoryName!, variant: PSChipVariant.category, categoryIndex: insp.categoryIndex ?? 0),
@@ -271,6 +287,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

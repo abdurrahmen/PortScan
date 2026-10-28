@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -291,7 +290,7 @@ class SupabaseReserveRepository implements ReserveRepository {
                 .select('*, vessels(name)')
                 .eq('company_id', companyId)
                 .eq('vin', matchedToVin)
-                .maybeSingle() as Map<String, dynamic>?;
+                .maybeSingle();
           } catch (_) {}
         }
 

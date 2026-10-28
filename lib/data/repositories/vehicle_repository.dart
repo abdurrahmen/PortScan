@@ -229,7 +229,7 @@ class SupabaseVehicleRepository implements VehicleRepository {
           .eq('vin', vin)
           .maybeSingle();
       if (data == null) return null;
-      return await _mapRow(data as Map<String, dynamic>);
+      return await _mapRow(data);
     } on PostgrestException catch (e) {
       throw AppException('Erreur base de données: ${e.message}');
     } catch (e) {

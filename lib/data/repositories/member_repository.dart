@@ -31,7 +31,6 @@ final membersStreamProvider = StreamProvider<List<Member>>((ref) {
         for (var row in rows) {
           if (row['active'] != true) continue;
           final memberId = row['id'] as String;
-          final List<dynamic> catList = (row['member_categories'] as List<dynamic>?) ?? [];
           // member_categories is not returned by stream — fetch separately
           List<String> categoryIds = [];
           try {

@@ -206,7 +206,7 @@ class PushNotificationService {
           .upsert(dataToInsert, onConflict: 'member_id,fcm_token')
           .select();
 
-      if (response == null || response.isEmpty) {
+      if (response.isEmpty) {
         throw Exception('[PUSH] Upsert complete but database returned empty list. Verification failed.');
       }
 

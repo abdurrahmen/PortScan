@@ -2,8 +2,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../mock_data.dart';
-import '../models.dart';
 import '../../core/services/session_service.dart';
 import 'repository_helpers.dart';
 

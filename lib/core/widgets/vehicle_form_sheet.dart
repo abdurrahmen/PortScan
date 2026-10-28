@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../responsive/responsive_layout.dart';
 import '../../data/models.dart';
 import '../../data/repositories/vehicle_repository.dart';
 import '../../data/repositories/vessel_repository.dart';
@@ -34,6 +35,7 @@ class VehicleFormSheet extends ConsumerStatefulWidget {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: AppBreakpoints.sheetMaxWidth),
       backgroundColor: Colors.transparent,
       builder: (context) => UncontrolledProviderScope(
         container: container,
@@ -410,7 +412,7 @@ class _VehicleFormSheetState extends ConsumerState<VehicleFormSheet> {
                   color:
                       _urgent ? AppColors.error : AppColors.textMuted,
                 ),
-                activeColor: AppColors.error,
+                activeThumbColor: AppColors.error,
               ),
             ),
 

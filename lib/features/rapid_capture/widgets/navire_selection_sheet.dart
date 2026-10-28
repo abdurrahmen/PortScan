@@ -5,6 +5,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/responsive/responsive_layout.dart';
 import '../../../core/widgets/add_vessel_sheet.dart';
 import '../../../data/models.dart';
 import '../../../data/repositories/vessel_repository.dart';
@@ -25,6 +26,7 @@ class NavireSelectionSheet extends ConsumerStatefulWidget {
     return showModalBottomSheet<NavireSelection>(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: AppBreakpoints.sheetMaxWidth),
       backgroundColor: Colors.transparent,
       builder: (_) => const NavireSelectionSheet(),
     );

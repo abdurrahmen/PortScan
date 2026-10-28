@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../responsive/responsive_layout.dart';
 
 /// Bottom sheet for adding a new vessel ("Ajouter un navire").
 /// Validates name (≥ 3 chars) and shows an "Abandonner ?" dialog on back.
@@ -16,6 +17,7 @@ class AddVesselSheet extends StatefulWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: AppBreakpoints.sheetMaxWidth),
       backgroundColor: Colors.transparent,
       builder: (ctx) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),

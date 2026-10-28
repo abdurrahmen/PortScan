@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/sync_status_provider.dart';
 import '../../../core/services/upload_queue_worker.dart';
-import '../../../core/database/local_database.dart';
+import '../../../core/responsive/responsive_layout.dart';
 
 class SyncStatusScreen extends ConsumerWidget {
   const SyncStatusScreen({super.key});
@@ -15,7 +15,10 @@ class SyncStatusScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Statut de synchronisation')),
-      body: statusAsync.when(
+      body: ResponsiveContent(
+        maxWidth: 800,
+        padding: EdgeInsets.zero,
+        child: statusAsync.when(
         data: (status) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -84,8 +87,9 @@ class SyncStatusScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text('Erreur de chargement du statut: $err')),
       ),
-    );
-  }
+    ),
+  );
+}
 
   static String _timeSince(DateTime dt) {
     final diff = DateTime.now().difference(dt);

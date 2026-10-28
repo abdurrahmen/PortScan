@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/responsive/responsive_layout.dart';
 import '../../core/widgets/vehicle_detail_sheet.dart';
 import '../../data/models.dart';
 import '../../data/repositories/vehicle_repository.dart';
@@ -27,6 +28,7 @@ class PendingVehicleActionSheet extends ConsumerWidget {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: AppBreakpoints.sheetMaxWidth),
       builder: (context) => UncontrolledProviderScope(
         container: container,
         child: PendingVehicleActionSheet(vehicle: vehicle),

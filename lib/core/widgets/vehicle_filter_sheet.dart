@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import '../responsive/responsive_layout.dart';
 import 'ps_button.dart';
 
 /// Data class holding all filter selections.
@@ -96,6 +97,7 @@ class VehicleFilterSheet extends StatefulWidget {
     return showModalBottomSheet<VehicleFilters>(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: AppBreakpoints.sheetMaxWidth),
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -239,7 +241,7 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
                 padding: const EdgeInsets.all(20),
                 children: [
                   // ── Statut ──
-                  _SectionTitle(title: 'STATUT'),
+                  const _SectionTitle(title: 'STATUT'),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
@@ -284,7 +286,7 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
 
                   // ── Navires ──
                   if (filteredVessels.isNotEmpty) ...[
-                    _SectionTitle(title: 'NAVIRES'),
+                    const _SectionTitle(title: 'NAVIRES'),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -306,7 +308,7 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
 
                   // ── Catégories ──
                   if (filteredCategories.isNotEmpty) ...[
-                    _SectionTitle(title: 'CATÉGORIES'),
+                    const _SectionTitle(title: 'CATÉGORIES'),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -328,7 +330,7 @@ class _VehicleFilterSheetState extends State<VehicleFilterSheet> {
 
                   // ── Transitaire ──
                   if (filteredTransitaires.isNotEmpty || widget.hasUnassignedTransitaire) ...[
-                    _SectionTitle(title: 'TRANSITAIRE'),
+                    const _SectionTitle(title: 'TRANSITAIRE'),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,

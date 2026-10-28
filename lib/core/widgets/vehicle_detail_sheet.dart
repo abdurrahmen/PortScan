@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,13 +7,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../responsive/responsive_layout.dart';
 import '../../data/models.dart';
 import '../../data/repositories/vessel_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/inspection_repository.dart';
-import 'ps_chip.dart';
 import 'vehicle_form_sheet.dart';
 import '../utils/photo_filename_utils.dart';
 
@@ -38,6 +36,7 @@ class VehicleDetailSheet extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: AppBreakpoints.sheetMaxWidth),
       backgroundColor: Colors.transparent,
       builder: (context) => DraggableScrollableSheet(
         initialChildSize: 0.6,

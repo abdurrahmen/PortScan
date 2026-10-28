@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../responsive/responsive_layout.dart';
 import '../../data/models.dart';
 import '../../data/repositories/notification_repository.dart';
 import '../../core/services/session_service.dart';
@@ -23,6 +24,7 @@ class NotificationSheet extends ConsumerStatefulWidget {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: AppBreakpoints.sheetMaxWidth),
       backgroundColor: Colors.transparent,
       builder: (_) => UncontrolledProviderScope(
         container: container,
@@ -142,7 +144,7 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
                     padding: const EdgeInsets.only(bottom: 24),
                     children: [
                       if (today.isNotEmpty) ...[
-                        _SectionHeader(label: "Aujourd'hui"),
+                        const _SectionHeader(label: "Aujourd'hui"),
                         ...today.map((n) => AppNotificationTile(n: n)),
                       ],
                       if (earlier.isNotEmpty) ...[
@@ -203,7 +205,7 @@ class AppNotificationTile extends ConsumerWidget {
               Navigator.of(context).pop();
 
               final session = ref.read(sessionProvider);
-              final isBoss = session?.role == UserRole.boss;
+              final isBoss = session?.role == 'boss';
 
               if (isBoss) {
                 final bossNav = ref.read(bossNavProvider.notifier);

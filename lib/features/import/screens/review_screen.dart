@@ -6,6 +6,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/responsive/responsive_layout.dart';
 import '../../../core/widgets/ps_app_bar.dart';
 import '../notifiers/import_notifier.dart';
 import '../models/import_models.dart';
@@ -149,19 +150,22 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
   Widget _buildImportingBar() {
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: const SafeArea(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-            SizedBox(width: 12),
-            Text('Import en cours...'),
-          ],
+        child: ResponsiveContent(
+          maxWidth: 1000,
+          padding: EdgeInsets.all(16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+              SizedBox(width: 12),
+              Text('Import en cours...'),
+            ],
+          ),
         ),
       ),
     );
@@ -169,23 +173,26 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
   Widget _buildSummaryBar(int total, int matched, int invalid) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
-      child: Row(
-        children: [
-          _buildSummaryItem('$total', 'Détectés', LucideIcons.layers),
-          if (matched > 0) ...[
-            const SizedBox(width: 12),
-            _buildSummaryItem('$matched', 'En réserve', LucideIcons.checkCheck, color: AppColors.success),
+      child: ResponsiveContent(
+        maxWidth: 1000,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            _buildSummaryItem('$total', 'Détectés', LucideIcons.layers),
+            if (matched > 0) ...[
+              const SizedBox(width: 12),
+              _buildSummaryItem('$matched', 'En réserve', LucideIcons.checkCheck, color: AppColors.success),
+            ],
+            if (invalid > 0) ...[
+              const SizedBox(width: 12),
+              _buildSummaryItem('$invalid', 'A corriger', LucideIcons.alertTriangle, color: AppColors.error),
+            ],
           ],
-          if (invalid > 0) ...[
-            const SizedBox(width: 12),
-            _buildSummaryItem('$invalid', 'A corriger', LucideIcons.alertTriangle, color: AppColors.error),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -224,26 +231,30 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         groups.putIfAbsent(item.sourceFileName, () => []).add(item);
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        for (final entry in groups.entries) ...[
-          _buildGroupHeader(entry.key, entry.value.length),
-          const SizedBox(height: 12),
-          for (int i = 0; i < entry.value.length; i++)
-            _VehicleCard(
-              vehicle: entry.value[i],
-              onToggle: () => notifier.toggleSelection(state.reviewItems.indexOf(entry.value[i])),
-              onUpdate: (model, vessel, category) => notifier.updateReviewItem(
-                state.reviewItems.indexOf(entry.value[i]),
-                model: model,
-                vessel: vessel,
-                category: category,
-              ),
-            ).animate(delay: Duration(milliseconds: 50 * i)).fadeIn().slideX(begin: 0.03),
-          const SizedBox(height: 24),
+    return ResponsiveContent(
+      maxWidth: 1000,
+      padding: EdgeInsets.zero,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          for (final entry in groups.entries) ...[
+            _buildGroupHeader(entry.key, entry.value.length),
+            const SizedBox(height: 12),
+            for (int i = 0; i < entry.value.length; i++)
+              _VehicleCard(
+                vehicle: entry.value[i],
+                onToggle: () => notifier.toggleSelection(state.reviewItems.indexOf(entry.value[i])),
+                onUpdate: (model, vessel, category) => notifier.updateReviewItem(
+                  state.reviewItems.indexOf(entry.value[i]),
+                  model: model,
+                  vessel: vessel,
+                  category: category,
+                ),
+              ).animate(delay: Duration(milliseconds: 50 * i)).fadeIn().slideX(begin: 0.03),
+            const SizedBox(height: 24),
+          ],
         ],
-      ],
+      ),
     );
   }
 
@@ -267,41 +278,44 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final selectedCount = state.reviewItems.where((v) => v.selected && (v.vinValid || v.type == 'ancienne')).length;
 
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: SafeArea(
-        child: Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: notifier.pickFiles,
-                style: OutlinedButton.styleFrom(
-                   padding: const EdgeInsets.symmetric(vertical: 16),
-                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        child: ResponsiveContent(
+          maxWidth: 1000,
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: notifier.pickFiles,
+                  style: OutlinedButton.styleFrom(
+                     padding: const EdgeInsets.symmetric(vertical: 16),
+                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Ajouter'),
                 ),
-                child: const Text('Ajouter'),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: ElevatedButton(
-                onPressed: state.phase == ImportPhase.importing || selectedCount == 0
-                    ? null
-                    : notifier.importSelected,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  onPressed: state.phase == ImportPhase.importing || selectedCount == 0
+                      ? null
+                      : notifier.importSelected,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: Text('Importer ($selectedCount)', style: const TextStyle(fontWeight: FontWeight.bold)),
                 ),
-                child: Text('Importer ($selectedCount)', style: const TextStyle(fontWeight: FontWeight.bold)),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

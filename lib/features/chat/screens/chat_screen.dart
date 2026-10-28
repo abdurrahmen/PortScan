@@ -5,10 +5,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/responsive/responsive_layout.dart';
 import '../../../core/widgets/ps_app_bar.dart';
-import '../../../core/widgets/ps_input.dart';
 import '../../../data/repositories/chat_repository.dart';
-import '../../../data/models.dart';
 import '../../../core/services/session_service.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
@@ -176,131 +175,138 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ),
       body: Stack(
         children: [
-          Column(
-            children: [
-              // Messages list
-              Expanded(
-                child: ListView.builder(
-                  controller: _scrollCtrl,
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.lg),
-                  itemCount: _optimisticMessages.length,
-                  itemBuilder: (context, i) {
-                    final msg = _optimisticMessages[i];
-                    final isMe = msg.senderId == widget.currentMemberId;
-                    
-                    // Group messages slightly by date or show name if group channel
-                    final showSenderName = widget.channel.isGroup && !isMe;
+          ResponsiveContent(
+            maxWidth: 900,
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                // Messages list
+                Expanded(
+                  child: ListView.builder(
+                    controller: _scrollCtrl,
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.lg),
+                    itemCount: _optimisticMessages.length,
+                    itemBuilder: (context, i) {
+                      final msg = _optimisticMessages[i];
+                      final isMe = msg.senderId == widget.currentMemberId;
+                      
+                      // Group messages slightly by date or show name if group channel
+                      final showSenderName = widget.channel.isGroup && !isMe;
 
-                    return Align(
-                      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        constraints: BoxConstraints(
-                          maxWidth: MediaQuery.of(context).size.width * 0.75,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isMe ? AppColors.primary : Colors.white,
-                          borderRadius: BorderRadius.only(
-                            topLeft: const Radius.circular(16),
-                            topRight: const Radius.circular(16),
-                            bottomLeft: isMe ? const Radius.circular(16) : Radius.zero,
-                            bottomRight: isMe ? Radius.zero : const Radius.circular(16),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.04),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (showSenderName) ...[
-                              Text(
-                                msg.senderName,
-                                style: AppTypography.caption.copyWith(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                            ],
-                            Text(
-                              msg.content,
-                              style: AppTypography.body14.copyWith(
-                                color: isMe ? Colors.white : AppColors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Align(
-                              alignment: Alignment.bottomRight,
-                              child: Text(
-                                '${msg.createdAt.hour.toString().padLeft(2, '0')}:${msg.createdAt.minute.toString().padLeft(2, '0')}',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: isMe ? Colors.white.withValues(alpha: 0.7) : AppColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-
-              // Message input area
-              Container(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: AppColors.border)),
-                ),
-                padding: const EdgeInsets.all(12),
-                child: SafeArea(
-                  child: Row(
-                    children: [
-                      Expanded(
+                      return Align(
+                        alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
                         child: Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          constraints: BoxConstraints(
+                            maxWidth: (MediaQuery.of(context).size.width * 0.75).clamp(240.0, 520.0),
+                          ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF1F3F6),
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: TextField(
-                            controller: _msgCtrl,
-                            decoration: const InputDecoration(
-                              hintText: 'Écrire un message...',
-                              border: InputBorder.none,
-                              isDense: true,
+                            color: isMe ? AppColors.primary : Colors.white,
+                            borderRadius: BorderRadius.only(
+                              topLeft: const Radius.circular(16),
+                              topRight: const Radius.circular(16),
+                              bottomLeft: isMe ? const Radius.circular(16) : Radius.zero,
+                              bottomRight: isMe ? Radius.zero : const Radius.circular(16),
                             ),
-                            style: AppTypography.body14,
-                            maxLines: 4,
-                            minLines: 1,
-                            onSubmitted: (_) => _handleSendMessage(),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.04),
+                                blurRadius: 4,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (showSenderName) ...[
+                                Text(
+                                  msg.senderName,
+                                  style: AppTypography.caption.copyWith(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                              ],
+                              Text(
+                                msg.content,
+                                style: AppTypography.body14.copyWith(
+                                  color: isMe ? Colors.white : AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Align(
+                                alignment: Alignment.bottomRight,
+                                child: Text(
+                                  '${msg.createdAt.hour.toString().padLeft(2, '0')}:${msg.createdAt.minute.toString().padLeft(2, '0')}',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: isMe ? Colors.white.withValues(alpha: 0.7) : AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: _handleSendMessage,
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(LucideIcons.send, color: Colors.white, size: 20),
-                        ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
                 ),
-              ),
-            ],
+
+                // Message input area
+                Container(
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    border: Border(top: BorderSide(color: AppColors.border)),
+                  ),
+                  padding: const EdgeInsets.all(12),
+                  child: SafeArea(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F3F6),
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: TextField(
+                              controller: _msgCtrl,
+                              decoration: const InputDecoration(
+                                hintText: 'Écrire un message...',
+                                border: InputBorder.none,
+                                isDense: true,
+                              ),
+                              style: AppTypography.body14,
+                              maxLines: 4,
+                              minLines: 1,
+                              onSubmitted: (_) => _handleSendMessage(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            onTap: _handleSendMessage,
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: const BoxDecoration(
+                                color: AppColors.primary,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(LucideIcons.send, color: Colors.white, size: 20),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
 
           // Floating Scroll-to-bottom button
@@ -308,12 +314,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             Positioned(
               bottom: 84,
               right: 16,
-              child: FloatingActionButton.small(
-                onPressed: () => _scrollToBottom(animate: true),
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.primary,
-                elevation: 4,
-                child: const Icon(LucideIcons.chevronsDown, size: 20),
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: FloatingActionButton.small(
+                  onPressed: () => _scrollToBottom(animate: true),
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.primary,
+                  elevation: 4,
+                  child: const Icon(LucideIcons.chevronsDown, size: 20),
+                ),
               ),
             ),
         ],

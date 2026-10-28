@@ -4,8 +4,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/responsive/responsive_layout.dart';
 import '../../../core/widgets/ps_app_bar.dart';
 import '../../../core/widgets/ps_input.dart';
+import '../../../core/widgets/ps_empty_state.dart';
 import '../../../data/repositories/chat_repository.dart';
 import '../../../data/models.dart';
 import '../../../data/repositories/member_repository.dart';
@@ -38,10 +40,10 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
     final chatRepo = ref.watch(chatRepositoryProvider);
 
     if (chatRepo == null) {
-      return Scaffold(
+      return const Scaffold(
         backgroundColor: AppColors.background,
-        appBar: const PSAppBar(title: 'Discussion WhatsApp'),
-        body: const Center(child: Text('Session expirée')),
+        appBar: PSAppBar(title: 'Discussion WhatsApp'),
+        body: Center(child: Text('Session expirée')),
       );
     }
 
@@ -59,103 +61,110 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // Search and Filters
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.base),
-            child: Column(
-              children: [
-                PSInput(
-                  controller: _searchCtrl,
-                  hint: 'Rechercher une discussion...',
-                  prefixIcon: const Icon(LucideIcons.search, size: 20),
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  children: [
-                    _buildFilterChip(0, 'Tous'),
-                    const SizedBox(width: AppSpacing.sm),
-                    _buildFilterChip(1, 'Directs'),
-                    const SizedBox(width: AppSpacing.sm),
-                    _buildFilterChip(2, 'Groupes'),
-                  ],
-                ),
-              ],
+      body: ResponsiveContent(
+        maxWidth: 900,
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            // Search and Filters
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.base),
+              child: Column(
+                children: [
+                  PSInput(
+                    controller: _searchCtrl,
+                    hint: 'Rechercher une discussion...',
+                    prefixIcon: const Icon(LucideIcons.search, size: 20),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      _buildFilterChip(0, 'Tous'),
+                      const SizedBox(width: AppSpacing.sm),
+                      _buildFilterChip(1, 'Directs'),
+                      const SizedBox(width: AppSpacing.sm),
+                      _buildFilterChip(2, 'Groupes'),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          const Divider(height: 1),
+            const Divider(height: 1),
 
-          // Channels Stream List
-          Expanded(
-            child: StreamBuilder<List<ChatChannel>>(
-              stream: chatRepo.watchChannels(widget.currentMemberId),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Text('Erreur: ${snapshot.error}', style: TextStyle(color: AppColors.error)),
+            // Channels Stream List
+            Expanded(
+              child: StreamBuilder<List<ChatChannel>>(
+                stream: chatRepo.watchChannels(widget.currentMemberId),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Text('Erreur: ${snapshot.error}', style: const TextStyle(color: AppColors.error)),
+                    );
+                  }
+                  final channels = snapshot.data ?? [];
+                  if (channels.isEmpty) {
+                    return _buildEmptyState();
+                  }
+
+                  // Filter channels
+                  final members = ref.watch(membersStreamProvider).valueOrNull ?? [];
+                  final filtered = channels.where((c) {
+                    // Type filter
+                    if (_activeFilter == 1 && c.isGroup) return false;
+                    if (_activeFilter == 2 && !c.isGroup) return false;
+
+                    // Search match
+                    final displayName = _getChannelName(c, members).toLowerCase();
+                    final lastMessageText = c.lastMessage?.content.toLowerCase() ?? '';
+                    return displayName.contains(search) || lastMessageText.contains(search);
+                  }).toList();
+
+                  if (filtered.isEmpty) {
+                    return _buildEmptyState();
+                  }
+
+                  return ListView.separated(
+                    itemCount: filtered.length,
+                    separatorBuilder: (context, index) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final c = filtered[index];
+                      return _buildChannelTile(context, c, members);
+                    },
                   );
-                }
-                final channels = snapshot.data ?? [];
-                if (channels.isEmpty) {
-                  return _buildEmptyState();
-                }
-
-                // Filter channels
-                final members = ref.watch(membersStreamProvider).valueOrNull ?? [];
-                final filtered = channels.where((c) {
-                  // Type filter
-                  if (_activeFilter == 1 && c.isGroup) return false;
-                  if (_activeFilter == 2 && !c.isGroup) return false;
-
-                  // Search match
-                  final displayName = _getChannelName(c, members).toLowerCase();
-                  final lastMessageText = c.lastMessage?.content.toLowerCase() ?? '';
-                  return displayName.contains(search) || lastMessageText.contains(search);
-                }).toList();
-
-                if (filtered.isEmpty) {
-                  return _buildEmptyState();
-                }
-
-                return ListView.separated(
-                  itemCount: filtered.length,
-                  separatorBuilder: (context, index) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final c = filtered[index];
-                    return _buildChannelTile(context, c, members);
-                  },
-                );
-              },
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildFilterChip(int index, String label) {
     final isSelected = _activeFilter == index;
-    return GestureDetector(
-      onTap: () => setState(() => _activeFilter = index),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : AppColors.border,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => setState(() => _activeFilter = index),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.primary : AppColors.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isSelected ? AppColors.primary : AppColors.border,
+            ),
           ),
-        ),
-        child: Text(
-          label,
-          style: AppTypography.caption.copyWith(
-            color: isSelected ? Colors.white : AppColors.textSecondary,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+          child: Text(
+            label,
+            style: AppTypography.caption.copyWith(
+              color: isSelected ? Colors.white : AppColors.textSecondary,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
           ),
         ),
       ),
@@ -262,17 +271,11 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(LucideIcons.messageSquare, size: 48, color: AppColors.textMuted),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Aucune discussion trouvée',
-            style: AppTypography.heading18.copyWith(color: AppColors.textSecondary),
-          ),
-        ],
+    return const Center(
+      child: PSEmptyState(
+        icon: LucideIcons.messageSquare,
+        title: 'Aucune discussion trouvée',
+        subtitle: 'Les échanges avec les membres de votre équipe apparaîtront ici.',
       ),
     );
   }
@@ -281,6 +284,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
     if (chatRepo == null) return;
     showModalBottomSheet(
       context: context,
+      constraints: const BoxConstraints(maxWidth: AppBreakpoints.sheetMaxWidth),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.only(
           topLeft: Radius.circular(AppSpacing.radiusModal),
@@ -312,7 +316,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                     return ListTile(
                       leading: CircleAvatar(
                         backgroundColor: AppColors.primarySubtle,
-                        child: Text(m.name[0], style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
+                        child: Text(m.name[0], style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
                       ),
                       title: Text(m.name, style: AppTypography.label.copyWith(color: AppColors.textPrimary)),
                       subtitle: Text(m.role == UserRole.boss ? 'Patron' : 'Employé', style: AppTypography.body13.copyWith(color: AppColors.textSecondary)),

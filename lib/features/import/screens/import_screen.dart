@@ -7,6 +7,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/responsive/responsive_layout.dart';
 import '../../../core/widgets/ps_app_bar.dart';
 import '../../../core/widgets/transiteur_picker.dart';
 import '../../../data/repositories/vehicle_repository.dart';
@@ -187,9 +188,12 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       return _buildEmptyState(state, notifier);
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      children: [
+    return ResponsiveContent(
+      maxWidth: 1000,
+      padding: EdgeInsets.zero,
+      child: ListView(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        children: [
         if (state.errorMessage != null && state.errorMessage!.isNotEmpty) ...[
           Container(
             padding: const EdgeInsets.all(AppSpacing.base),
@@ -319,14 +323,18 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         }),
         const SizedBox(height: 80),
       ],
-    );
+    ),
+  );
   }
 
   Widget _buildEmptyState(ImportState state, ImportNotifier notifier) {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
+        child: ResponsiveContent(
+          maxWidth: 680,
+          padding: EdgeInsets.zero,
+          child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (state.errorMessage != null && state.errorMessage!.isNotEmpty) ...[
@@ -451,6 +459,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
             ),
           ],
         ).animate().fadeIn(duration: 400.ms).scale(begin: const Offset(0.96, 0.96)),
+        ),
       ),
     );
   }
@@ -573,41 +582,44 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     final allReady = notifier.allFilesHaveTransiteur;
 
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!allReady)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    const Icon(LucideIcons.alertTriangle, size: 14, color: AppColors.warning),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Renseignez le transitaire de chaque fichier pour continuer.',
-                      style: AppTypography.body12.copyWith(color: AppColors.warning),
-                    ),
-                  ],
+        child: ResponsiveContent(
+          maxWidth: 1000,
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!allReady)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      const Icon(LucideIcons.alertTriangle, size: 14, color: AppColors.warning),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Renseignez le transitaire de chaque fichier pour continuer.',
+                        style: AppTypography.body12.copyWith(color: AppColors.warning),
+                      ),
+                    ],
+                  ),
                 ),
+              ElevatedButton(
+                onPressed: allReady ? notifier.processQueue : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  disabledBackgroundColor: AppColors.border,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(double.infinity, 56),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Lancer l\'analyse', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),
-            ElevatedButton(
-              onPressed: allReady ? notifier.processQueue : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                disabledBackgroundColor: AppColors.border,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 56),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: const Text('Lancer l\'analyse', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

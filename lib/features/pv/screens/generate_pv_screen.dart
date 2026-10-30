@@ -162,9 +162,11 @@ class _GeneratePvScreenState extends ConsumerState<GeneratePvScreen> {
       );
     }
 
-    // Default genre_marque_type to vehicle model if empty
-    if (_specControllers['genre_marque_type']!.text.isEmpty && widget.vehicle.model.isNotEmpty) {
-      _specControllers['genre_marque_type']!.text = widget.vehicle.model;
+    // Default type_commercial to vehicle model if empty
+    if (_specControllers['type_commercial'] != null &&
+        _specControllers['type_commercial']!.text.isEmpty &&
+        widget.vehicle.model.isNotEmpty) {
+      _specControllers['type_commercial']!.text = widget.vehicle.model;
     }
   }
 
@@ -618,9 +620,8 @@ class _GeneratePvScreenState extends ConsumerState<GeneratePvScreen> {
               final v = normBlank(entry.value.text);
               if (v.isNotEmpty) specsMap[entry.key] = v;
             }
-            final ficheName = _specControllers['genre_marque_type']?.text.trim().isNotEmpty == true
-                ? _specControllers['genre_marque_type']!.text.trim()
-                : widget.vehicle.model;
+            final customName = _specControllers['type_commercial']?.text.trim() ?? '';
+            final ficheName = customName.isNotEmpty ? customName : widget.vehicle.model;
 
             await specRepo.create(
               name: ficheName,

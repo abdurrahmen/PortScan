@@ -30,8 +30,13 @@ class PvReport {
   });
 
   String get ownerName => fields['owner_name'] as String? ?? '';
-  String get modelName => fields['genre_marque_type'] as String? ?? fields['model'] as String? ?? '';
   String get dateExpertise => fields['pv_date'] as String? ?? '';
+  String get modelName =>
+      fields['type_commercial'] as String? ??
+      fields['marque'] as String? ??
+      fields['genre_marque_type'] as String? ??
+      fields['model'] as String? ??
+      '';
 
   factory PvReport.fromMap(Map<String, dynamic> map) {
     return PvReport(

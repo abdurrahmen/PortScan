@@ -14,6 +14,7 @@ import '../../core/widgets/ps_card.dart';
 import '../../core/widgets/ps_input.dart';
 import '../../core/widgets/ps_vin_chip.dart';
 import '../../core/services/session_service.dart';
+import '../../features/pv/screens/model_specs_list_screen.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -228,7 +229,41 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
             ),
 
-            const SizedBox(height: AppSpacing.xl),
+            // ── Expertise & PV (Boss only) ──────────────────────────────
+            if (session?.role == 'boss') ...[
+              Text('EXPERTISE & PV',
+                  style: AppTypography.sectionHeader
+                      .copyWith(color: AppColors.textSecondary)),
+              const SizedBox(height: AppSpacing.sm),
+              PSCard(
+                child: Column(
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(LucideIcons.fileSpreadsheet, color: AppColors.primary),
+                      title: Text('Fiches modèles',
+                          style: AppTypography.body14
+                              .copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+                      subtitle: Text(
+                        'Caractéristiques techniques réutilisables par modèle',
+                        style: AppTypography.body12
+                            .copyWith(color: AppColors.textSecondary),
+                      ),
+                      trailing: const Icon(LucideIcons.chevronRight,
+                          size: 18, color: AppColors.textSecondary),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const ModelSpecsListScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+            ],
 
             // ── Compte ──────────────────────────────────────────────────
             Text('COMPTE',

@@ -267,11 +267,149 @@ Réponds UNIQUEMENT en JSON valide respectant le schéma fourni.
     final content = candidates[0]['content'];
     final parts = content['parts'] as List;
     final text = (parts[0]['text'] as String?)?.trim() ?? 'NOT_FOUND';
-    if (kDebugMode) debugPrint('[GEMINI] VIN response: $text');
     return text;
   }
 
-  // ── Internal helpers ────────────────────────────────────────────────
+  static final Map<String, dynamic> _pvModelSpecsSchema = {
+    'type': 'OBJECT',
+    'properties': {
+      'suggested_name': {'type': 'STRING'},
+      'constructeur': {'type': 'STRING'},
+      'marque': {'type': 'STRING'},
+      'genre': {'type': 'STRING'},
+      'type_commercial': {'type': 'STRING'},
+      'carrosserie': {'type': 'STRING'},
+      'puissance_cv': {'type': 'STRING'},
+      'places_assises': {'type': 'STRING'},
+      'places_debout': {'type': 'STRING'},
+      'essieux_roues': {'type': 'STRING'},
+      'roues_motrices': {'type': 'STRING'},
+      'annee_production': {'type': 'STRING'},
+      'longueur': {'type': 'STRING'},
+      'largeur': {'type': 'STRING'},
+      'hauteur': {'type': 'STRING'},
+      'ptac': {'type': 'STRING'},
+      'ptra': {'type': 'STRING'},
+      'charge_utile': {'type': 'STRING'},
+      'moteur_type': {'type': 'STRING'},
+      'moteur_genre': {'type': 'STRING'},
+      'nb_cylindres': {'type': 'STRING'},
+      'cylindree': {'type': 'STRING'},
+      'carburant': {'type': 'STRING'},
+      'alimentation': {'type': 'STRING'},
+      'boite_vitesse': {'type': 'STRING'},
+      'transmission': {'type': 'STRING'},
+    },
+    'required': ['suggested_name'],
+  };
+
+  /// Extracts technical model specifications from an existing PV (PDF or image).
+  Future<Map<String, dynamic>> extractModelSpecsFromPv({
+    required Uint8List fileBytes,
+    required String mimeType,
+  }) async {
+    _requireKey();
+
+    final base64Data = base64Encode(fileBytes);
+    final body = {
+      'contents': [
+        {
+          'parts': [
+            {
+              'inline_data': {'mime_type': mimeType, 'data': base64Data}
+            },
+            {
+              'text':
+                  'Tu lis un procès-verbal d\'expertise de véhicule (Annexe VII, Administration des mines, Algérie).\n'
+                  'Extrais UNIQUEMENT les caractéristiques techniques du modèle, exactement comme imprimées (casse, unités, zéros initiaux : « 05 », « 10CV », « 1598CC », « 4.90 »).\n'
+                  'Une valeur imprimée « // » ou absente → chaîne vide "".\n'
+                  'N\'extrais PAS : VIN, kilométrage, couleur, immatriculation, propriétaire, dates, numéro de PV.\n'
+                  'N\'invente jamais une valeur illisible : renvoie "".\n'
+                  'suggested_name = "<marque> <type> <année de production>".',
+            },
+          ]
+        }
+      ],
+      'generationConfig': {
+        'temperature': 0.1,
+        'maxOutputTokens': 2048,
+        'responseMimeType': 'application/json',
+        'responseSchema': _pvModelSpecsSchema,
+      },
+    };
+
+    final raw = await _sendRaw(body);
+    final candidates = raw['candidates'] as List?;
+    if (candidates == null || candidates.isEmpty) {
+      throw GeminiException(
+        code: 0,
+        kind: GeminiErrorKind.unknown,
+        message: 'Aucune réponse de Gemini.',
+      );
+    }
+    final content = candidates[0]['content'];
+    final parts = content['parts'] as List;
+    final text = parts[0]['text'] as String;
+    return jsonDecode(text) as Map<String, dynamic>;
+  }
+
+  /// AI helper to read VIN, kilometrage, and couleur from inspection photos (P2).
+  Future<Map<String, dynamic>> extractPvPhotosData({
+    required List<Map<String, dynamic>> imageParts, // list of {'bytes': Uint8List, 'mime': String}
+  }) async {
+    _requireKey();
+
+    final contentsParts = <Map<String, dynamic>>[];
+    for (final img in imageParts) {
+      final bytes = img['bytes'] as Uint8List;
+      final mime = img['mime'] as String;
+      contentsParts.add({
+        'inline_data': {'mime_type': mime, 'data': base64Encode(bytes)}
+      });
+    }
+
+    contentsParts.add({
+      'text':
+          'Tu analyses des photos d\'un véhicule (plaque/châssis, compteur kilométrique, vue extérieure).\n'
+          'Extrais :\n'
+          '1. vin : le numéro de châssis/VIN de 17 caractères alphanumériques (sans I, O, Q). null si illisible.\n'
+          '2. kilometrage : le nombre affiché sur le compteur (chiffres uniquement, null si pas en km ou absent).\n'
+          '3. couleur : la couleur dominante du véhicule, en français féminin majuscule (NOIRE, BLANCHE, GRISE, ROUGE, BLEUE, etc., null si indéterminé).\n',
+    });
+
+    final body = {
+      'contents': [
+        {'parts': contentsParts}
+      ],
+      'generationConfig': {
+        'temperature': 0.1,
+        'maxOutputTokens': 512,
+        'responseMimeType': 'application/json',
+        'responseSchema': {
+          'type': 'OBJECT',
+          'properties': {
+            'vin': {'type': 'STRING', 'nullable': true},
+            'kilometrage': {'type': 'INTEGER', 'nullable': true},
+            'couleur': {'type': 'STRING', 'nullable': true},
+          },
+        },
+      },
+    };
+
+    final raw = await _sendRaw(body);
+    final candidates = raw['candidates'] as List?;
+    if (candidates == null || candidates.isEmpty) {
+      throw GeminiException(
+        code: 0,
+        kind: GeminiErrorKind.unknown,
+        message: 'Aucune réponse de Gemini.',
+      );
+    }
+    final content = candidates[0]['content'];
+    final parts = content['parts'] as List;
+    final text = parts[0]['text'] as String;
+    return jsonDecode(text) as Map<String, dynamic>;
+  }
 
   void _requireKey() {
     if (_apiKey.isEmpty) {

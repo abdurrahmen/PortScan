@@ -192,6 +192,8 @@ class VehicleDetailSheet extends ConsumerWidget {
                         const SizedBox(height: 24),
                         // Info Rows
                         _buildInfoRow('Modèle', vehicle.model),
+                        if (vehicle.ownerName != null && vehicle.ownerName!.isNotEmpty)
+                          _buildInfoRow('Propriétaire', vehicle.ownerName!),
                         _buildInfoRow('Navire', vessel.name),
                         if (vehicle.transiteur != null && vehicle.transiteur!.isNotEmpty)
                           _buildInfoRow('Transitaire', vehicle.transiteur!),

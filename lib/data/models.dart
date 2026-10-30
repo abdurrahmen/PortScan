@@ -132,6 +132,7 @@ class Vehicle {
   final String vesselId;
   final bool urgent;
   final String? transiteur; // Name of the vehicle's transitaire/agent
+  final String? ownerName; // Name of the vehicle's owner
   Vehicle({
     required this.id,
     required this.vin,
@@ -144,6 +145,7 @@ class Vehicle {
     required this.vesselId,
     this.urgent = false,
     this.transiteur,
+    this.ownerName,
   });
 }
 

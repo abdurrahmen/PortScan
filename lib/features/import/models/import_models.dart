@@ -92,6 +92,7 @@ class ExtractedVehicle {
   String vinType; // 'standard' (17-char VIN) or 'non_standard' (equipment serial)
   String? vessel;
   String? model;
+  String? ownerName;
   String? transiteur;
   String? suggestedCategory;
   final String type; // recente | ancienne
@@ -106,6 +107,7 @@ class ExtractedVehicle {
     this.vinType = 'standard',
     this.vessel,
     this.model,
+    this.ownerName,
     this.transiteur,
     this.suggestedCategory,
     required this.type,
@@ -120,12 +122,15 @@ class ExtractedVehicle {
     final rawModel = json['model'] as String?;
     final cleanModel = looksLikeGarbageModelCode(rawModel) ? null : rawModel;
     final vinType = json['vin_type'] as String? ?? 'standard';
+    final rawOwner = (json['owner_name'] as String? ?? json['ownerName'] as String?)?.trim();
+    final cleanOwner = (rawOwner != null && rawOwner.isNotEmpty) ? rawOwner.toUpperCase() : null;
 
     return ExtractedVehicle(
       vin: json['vin'],
       vinType: vinType,
       vessel: json['vessel'],
       model: cleanModel,
+      ownerName: cleanOwner,
       transiteur: json['transiteur'],
       suggestedCategory: json['suggested_category'],
       type: json['type'] ?? 'recente',
@@ -141,6 +146,7 @@ class ExtractedVehicle {
       'vin_type': vinType,
       'vessel': vessel,
       'model': model,
+      'owner_name': ownerName,
       'transiteur': transiteur,
       'suggested_category': suggestedCategory,
       'type': type,

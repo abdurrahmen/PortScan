@@ -178,8 +178,8 @@ class _ModelSpecsListScreenState extends ConsumerState<ModelSpecsListScreen> {
     final isBoss = session?.role == 'boss';
 
     if (!isBoss) {
-      return Scaffold(
-        appBar: const PSAppBar(title: 'Fiches modèles'),
+      return const Scaffold(
+        appBar: PSAppBar(title: 'Fiches modèles'),
         body: Center(
           child: PSEmptyState(
             icon: LucideIcons.shieldAlert,
@@ -306,7 +306,10 @@ class _ModelSpecsListScreenState extends ConsumerState<ModelSpecsListScreen> {
                                   HighlightedText(
                                     text: fiche.name,
                                     query: query,
-                                    style: AppTypography.heading16.copyWith(color: AppColors.textPrimary),
+                                    style: AppTypography.bodyLarge.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.textPrimary,
+                                    ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(

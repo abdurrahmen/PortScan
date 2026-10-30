@@ -96,7 +96,7 @@ const List<String> kPvKeys = [
 ];
 
 /// Initial defaults used before any PV is saved in the company.
-class kPvInitialDefaults {
+abstract final class PvInitialDefaults {
   static const String lieuExpertise = 'JIJEL';
   static const String villeSignature = 'MEDEA';
   static const String documentsPresentes = 'BL-FACTURE-CARTE GRISE-CONTROLE TECHNIQUE';
@@ -106,3 +106,6 @@ class kPvInitialDefaults {
   static const String commentaires =
       "Cas selon notre avis comportant éléments d'identification conforme, caractéristiques techniques concordantes avec véhicule en notant que ce cas est importé (- 3ans) avec documents spécifique a ce pays . ;.";
 }
+
+// ignore: camel_case_types
+typedef kPvInitialDefaults = PvInitialDefaults;

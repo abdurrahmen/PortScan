@@ -41,6 +41,7 @@ abstract class VehicleRepository {
     String? model,
     String? transiteur,
     String? categoryId,
+    String? ownerName,
     bool urgent,
   });
   Future<void> updateVehicle({
@@ -49,6 +50,7 @@ abstract class VehicleRepository {
     String? transiteur,
     String? categoryId,
     String? vesselId,
+    String? ownerName,
     bool? urgent,
   });
   Future<void> deleteVehicle(String vin);
@@ -108,6 +110,8 @@ class MockVehicleRepository implements VehicleRepository {
             foundTime: veh.foundTime,
             vesselId: veh.vesselId,
             urgent: veh.urgent,
+            transiteur: veh.transiteur,
+            ownerName: veh.ownerName,
           ));
         } else {
           updatedVehicles.add(veh);
@@ -137,6 +141,7 @@ class MockVehicleRepository implements VehicleRepository {
     String? model,
     String? transiteur,
     String? categoryId,
+    String? ownerName,
     bool urgent = false,
   }) async {}
 
@@ -147,6 +152,7 @@ class MockVehicleRepository implements VehicleRepository {
     String? transiteur,
     String? categoryId,
     String? vesselId,
+    String? ownerName,
     bool? urgent,
   }) async {}
 
@@ -216,6 +222,7 @@ class SupabaseVehicleRepository implements VehicleRepository {
       vesselId: row['vessel_id'] as String,
       urgent: row['urgent'] as bool? ?? false,
       transiteur: row['transiteur'] as String?,
+      ownerName: row['owner_name'] as String?,
     );
   }
 
@@ -418,6 +425,7 @@ class SupabaseVehicleRepository implements VehicleRepository {
     String? model,
     String? transiteur,
     String? categoryId,
+    String? ownerName,
     bool urgent = false,
   }) async {
     try {
@@ -428,6 +436,7 @@ class SupabaseVehicleRepository implements VehicleRepository {
         'model': model?.trim().isEmpty == true ? null : model?.trim(),
         'transiteur': transiteur?.trim().isEmpty == true ? null : transiteur?.trim(),
         'category_id': categoryId?.isEmpty == true ? null : categoryId,
+        'owner_name': ownerName?.trim().isEmpty == true ? null : ownerName?.trim().toUpperCase(),
         'state': 'pending',
         'urgent': urgent,
         'reserve_matched': false,
@@ -476,6 +485,7 @@ class SupabaseVehicleRepository implements VehicleRepository {
     String? transiteur,
     String? categoryId,
     String? vesselId,
+    String? ownerName,
     bool? urgent,
   }) async {
     try {
@@ -484,6 +494,7 @@ class SupabaseVehicleRepository implements VehicleRepository {
       if (transiteur != null) updates['transiteur'] = transiteur.trim().isEmpty ? null : transiteur.trim();
       if (categoryId != null) updates['category_id'] = categoryId.isEmpty ? null : categoryId;
       if (vesselId != null) updates['vessel_id'] = vesselId;
+      if (ownerName != null) updates['owner_name'] = ownerName.trim().isEmpty ? null : ownerName.trim().toUpperCase();
       if (urgent != null) updates['urgent'] = urgent;
       if (updates.isEmpty) return;
 

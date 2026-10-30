@@ -706,11 +706,27 @@ class ImportNotifier extends StateNotifier<ImportState> {
   }
 
   void updateReviewItem(int index,
-      {String? model, String? vessel, String? category}) {
+      {String? model, String? vessel, String? category, String? ownerName}) {
     final newList = [...state.reviewItems];
     if (model != null) newList[index].model = model;
     if (vessel != null) newList[index].vessel = vessel;
     if (category != null) newList[index].suggestedCategory = category;
+    if (ownerName != null) {
+      final clean = ownerName.trim();
+      newList[index].ownerName = clean.isEmpty ? null : clean.toUpperCase();
+    }
+    state = state.copyWith(reviewItems: newList);
+  }
+
+  void applyOwnerToAll(String ownerName, {String? sourceFileName}) {
+    final clean = ownerName.trim();
+    final cleanOwner = clean.isEmpty ? null : clean.toUpperCase();
+    final newList = [...state.reviewItems];
+    for (int i = 0; i < newList.length; i++) {
+      if (sourceFileName == null || newList[i].sourceFileName == sourceFileName) {
+        newList[i].ownerName = cleanOwner;
+      }
+    }
     state = state.copyWith(reviewItems: newList);
   }
 
@@ -882,6 +898,28 @@ class ImportNotifier extends StateNotifier<ImportState> {
         .where((v) => v.vin != null && !failedVins.contains(v.vin))
         .map((v) => v.vin!)
         .toList();
+
+    // Guarded update of owner_name per distinct owner: only set if owner_name in DB is currently null
+    final Map<String, List<String>> ownerToVins = {};
+    for (final v in selected) {
+      final o = v.ownerName?.trim();
+      final vin = v.vin;
+      if (o != null && o.isNotEmpty && vin != null && vin.length == 17 && !failedVins.contains(vin)) {
+        ownerToVins.putIfAbsent(o, () => []).add(vin);
+      }
+    }
+    for (final entry in ownerToVins.entries) {
+      try {
+        await supabase
+            .from('vehicles')
+            .update({'owner_name': entry.key})
+            .eq('company_id', companyId)
+            .inFilter('vin', entry.value)
+            .isFilter('owner_name', null);
+      } catch (e) {
+        if (kDebugMode) debugPrint('[IMPORT] Failed to update owner_name for ${entry.value}: $e');
+      }
+    }
 
     if (importedVins.isNotEmpty) {
       try {

@@ -34,6 +34,7 @@ class GeminiService {
             'vessel': {'type': 'STRING', 'nullable': true},
             'model': {'type': 'STRING', 'nullable': true},
             'transiteur': {'type': 'STRING', 'nullable': true},
+            'owner_name': {'type': 'STRING', 'nullable': true},
             'suggested_category': {'type': 'STRING', 'nullable': true},
             'type': {
               'type': 'STRING',
@@ -110,19 +111,29 @@ Camions : Camion Benne, Camion Malaxeur, Camion-Citerne, Camion Grue, Camion Fri
 Semi-remorques : Semi-remorque Plateau, Semi-remorque Surbaissée, Semi-remorque Citerne, Semi-remorque Frigorifique, Semi-remorque Benne, Semi-remorque Fourgon
 Engins de chantier : Pelle Hydraulique, Chargeuse, Niveleuse, Rouleau Compresseur, Bulldozer, Grue Mobile, Chariot Élévateur
 
+=== EXTRACTION DU PROPRIÉTAIRE (owner_name) — RÈGLE STRICTE ===
+Extrais le véritable propriétaire ou destinataire final du véhicule (généralement mentionné dans "CONSIGNEE", "NOTIFY PARTY", "NOTIFY", ou "POUR LE COMPTE DE / A L'ATTENTION DE / CARE OF").
+RÈGLE BANCAIRE CRITIQUE : Si le champ Consignee désigne une BANQUE (ex: "BANQUE NATIONALE D'ALGERIE", "BNA", "BEA", "BANQUE EXTERIEURE D'ALGERIE", "CPA", "BADR", "BDL", "SOCIETE GENERALE", "ARAB BANK", "AL SALAM BANK", "HOUSING BANK", "GULF BANK", ou toute autre institution bancaire/financière) ou contient "TO THE ORDER OF [BANK]" :
+- NE RETOURNE JAMAIS le nom de la banque !
+- Cherche dans le champ "NOTIFY PARTY" ou la mention "POUR LE COMPTE DE..." / "ACCOUNT OF..." pour trouver le client réel (personne physique ou entreprise).
+- NE RETOURNE JAMAIS une compagnie maritime (ex: CMA CGM, MAERSK, MSC, COSCO) ni une agence maritime / transitaire comme propriétaire.
+- Nettoie le nom : supprime les adresses postales, numéros de téléphone, mentions "NOTIFY PARTY:", "MESSRS:", etc. Retourne uniquement la raison sociale ou le nom et prénom en MAJUSCULES (ex: "SARL GLOBAL MOTORS", "BENALI MOHAMED").
+- Si aucun propriétaire n'est identifiable, mets "owner_name": null.
+
 === RÈGLES GÉNÉRALES ===
 - "X UNITS" ou "QTY: X UNIT" = nombre de véhicules. 2 UNITS avec 2 VINs différents = 2 véhicules séparés.
 - "X PACKAGES" ou "X COLIS" = accessoires, PAS des véhicules. IGNORER.
 - Cherche TOUS les véhicules dans le document entier, sur toutes les pages.
 
 CATÉGORIES DISPONIBLES (suggère la plus pertinente selon la marque/le genre, ou null) :
-\$categoriesJson
+$categoriesJson
 
 Pour chaque véhicule/engin trouvé, retourne :
 - "vin": le code trouvé (17 caractères si standard, autre longueur si non standard) — null uniquement si vraiment aucun code identifiant n'est présent
 - "vin_type": "standard" (17 caractères, VIN automobile classique) ou "non_standard" (autre longueur, ex: engin/chariot élévateur)
 - "vessel": nom du navire normalisé selon les règles ci-dessus, ou null si absent du document
 - "model": marque + modèle complet
+- "owner_name": nom ou raison sociale du propriétaire réel (majuscules), sans la banque ni le transporteur, ou null
 - "suggested_category": nom exact d'une catégorie ci-dessus, ou null
 - "type": "recente" si un identifiant est présent, "ancienne" sinon
 

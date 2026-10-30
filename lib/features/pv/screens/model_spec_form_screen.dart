@@ -9,12 +9,10 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/ps_app_bar.dart';
 import '../../../core/widgets/ps_button.dart';
 import '../../../core/widgets/ps_card.dart';
-import '../../../core/widgets/ps_chip.dart';
 import '../../../core/widgets/ps_input.dart';
 import '../data/vehicle_model_spec_repository.dart';
 import '../models/pv_fields.dart';
 import '../models/vehicle_model_spec.dart';
-import '../utils/pv_alias_utils.dart';
 
 class ModelSpecFormScreen extends ConsumerStatefulWidget {
   final VehicleModelSpec? existingFiche;
@@ -89,7 +87,16 @@ class _ModelSpecFormScreenState extends ConsumerState<ModelSpecFormScreen> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Le nom de la fiche est obligatoire.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
 
     final repo = ref.read(vehicleModelSpecRepositoryProvider);
     if (repo == null) return;
@@ -153,7 +160,7 @@ class _ModelSpecFormScreenState extends ConsumerState<ModelSpecFormScreen> {
         children: sectionFields.map((field) {
           return Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: PSTextField(
+            child: PSInput(
               controller: _controllers[field.key],
               label: field.label,
               hint: field.example.isNotEmpty ? 'Ex: ${field.example}' : null,
@@ -176,7 +183,7 @@ class _ModelSpecFormScreenState extends ConsumerState<ModelSpecFormScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: PSTextField(
+                child: PSInput(
                   controller: _controllers[f1.key],
                   label: f1.label,
                   hint: f1.example.isNotEmpty ? 'Ex: ${f1.example}' : null,
@@ -186,7 +193,7 @@ class _ModelSpecFormScreenState extends ConsumerState<ModelSpecFormScreen> {
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: f2 != null
-                    ? PSTextField(
+                    ? PSInput(
                         controller: _controllers[f2.key],
                         label: f2.label,
                         hint: f2.example.isNotEmpty ? 'Ex: ${f2.example}' : null,
@@ -251,16 +258,10 @@ class _ModelSpecFormScreenState extends ConsumerState<ModelSpecFormScreen> {
                     Text('IDENTIFICATION DE LA FICHE',
                         style: AppTypography.sectionHeader.copyWith(color: AppColors.textSecondary)),
                     const SizedBox(height: AppSpacing.sm),
-                    PSTextField(
+                    PSInput(
                       controller: _nameCtrl,
                       label: 'Nom de la fiche modèle *',
                       hint: 'Ex: KIA K5 2024',
-                      validator: (val) {
-                        if (val == null || val.trim().isEmpty) {
-                          return 'Le nom de la fiche est obligatoire';
-                        }
-                        return null;
-                      },
                     ),
                   ],
                 ),
@@ -358,7 +359,7 @@ class _ModelSpecFormScreenState extends ConsumerState<ModelSpecFormScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: PSTextField(
+                          child: PSInput(
                             controller: _newAliasCtrl,
                             hint: 'Ajouter un alias (ex: K5 GT-LINE)',
                             onChanged: (_) {},

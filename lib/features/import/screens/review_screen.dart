@@ -244,11 +244,16 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               _VehicleCard(
                 vehicle: entry.value[i],
                 onToggle: () => notifier.toggleSelection(state.reviewItems.indexOf(entry.value[i])),
-                onUpdate: (model, vessel, category) => notifier.updateReviewItem(
+                onUpdate: (model, vessel, category, owner) => notifier.updateReviewItem(
                   state.reviewItems.indexOf(entry.value[i]),
                   model: model,
                   vessel: vessel,
                   category: category,
+                  ownerName: owner,
+                ),
+                onApplyOwnerToAll: (owner) => notifier.applyOwnerToAll(
+                  owner,
+                  sourceFileName: entry.key,
                 ),
               ).animate(delay: Duration(milliseconds: 50 * i)).fadeIn().slideX(begin: 0.03),
             const SizedBox(height: 24),
@@ -325,9 +330,75 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 class _VehicleCard extends ConsumerWidget {
   final ExtractedVehicle vehicle;
   final VoidCallback onToggle;
-  final Function(String?, String?, String?) onUpdate;
+  final Function(String?, String?, String?, String?) onUpdate;
+  final ValueChanged<String>? onApplyOwnerToAll;
 
-  const _VehicleCard({required this.vehicle, required this.onToggle, required this.onUpdate});
+  const _VehicleCard({
+    required this.vehicle,
+    required this.onToggle,
+    required this.onUpdate,
+    this.onApplyOwnerToAll,
+  });
+
+  void _showOwnerEditDialog(BuildContext context) {
+    final controller = TextEditingController(text: vehicle.ownerName ?? '');
+    bool applyToAll = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Modifier le propriétaire'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: controller,
+                decoration: const InputDecoration(
+                  labelText: 'Nom ou Raison Sociale',
+                  hintText: 'Ex: SARL GLOBAL MOTORS',
+                  border: OutlineInputBorder(),
+                ),
+                textCapitalization: TextCapitalization.characters,
+                autofocus: true,
+              ),
+              const SizedBox(height: 12),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: applyToAll,
+                onChanged: (val) => setDialogState(() => applyToAll = val ?? false),
+                title: const Text(
+                  'Appliquer à tous les véhicules de ce document',
+                  style: TextStyle(fontSize: 13),
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Annuler'),
+            ),
+            TextButton(
+              onPressed: () {
+                final text = controller.text.trim();
+                if (applyToAll) {
+                  onApplyOwnerToAll?.call(text);
+                } else {
+                  onUpdate(null, null, null, text);
+                }
+                Navigator.of(ctx).pop();
+              },
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   void _showModelEditDialog(BuildContext context) {
     final controller = TextEditingController(text: vehicle.model);
@@ -351,7 +422,7 @@ class _VehicleCard extends ConsumerWidget {
           ),
           TextButton(
             onPressed: () {
-              onUpdate(controller.text.trim(), null, null);
+              onUpdate(controller.text.trim(), null, null, null);
               Navigator.of(ctx).pop();
             },
             child: const Text('Enregistrer'),
@@ -456,7 +527,7 @@ class _VehicleCard extends ConsumerWidget {
                         ? newVesselController.text.trim()
                         : (selectedVessel ?? (vessels.isNotEmpty ? vessels.first.name : null));
                     if (finalVessel != null && finalVessel.isNotEmpty) {
-                      onUpdate(null, finalVessel, null);
+                      onUpdate(null, finalVessel, null, null);
                     }
                     Navigator.of(ctx).pop();
                   },
@@ -526,6 +597,15 @@ class _VehicleCard extends ConsumerWidget {
                         value: vehicle.model ?? '',
                         icon: LucideIcons.car,
                         onTap: () => _showModelEditDialog(context),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildInlineEditField(
+                        label: 'Propriétaire',
+                        value: (vehicle.ownerName != null && vehicle.ownerName!.isNotEmpty)
+                            ? vehicle.ownerName!
+                            : 'Non renseigné (toucher pour éditer)',
+                        icon: LucideIcons.user,
+                        onTap: () => _showOwnerEditDialog(context),
                       ),
                       const SizedBox(height: 8),
                       _buildInlineEditField(

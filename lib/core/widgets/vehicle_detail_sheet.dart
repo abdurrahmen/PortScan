@@ -15,6 +15,8 @@ import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/inspection_repository.dart';
 import 'vehicle_form_sheet.dart';
 import '../utils/photo_filename_utils.dart';
+import '../services/session_service.dart';
+import '../../features/pv/screens/generate_pv_screen.dart';
 
 class VehicleDetailSheet extends ConsumerWidget {
   final Vehicle vehicle;
@@ -57,6 +59,8 @@ class VehicleDetailSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider);
+    final isBoss = session?.role == 'boss';
     final vessels = ref.watch(vesselsStreamProvider).valueOrNull ?? [];
     final categories = ref.watch(categoriesProvider).valueOrNull ?? [];
     final inspections = ref.watch(inspectionsStreamProvider).valueOrNull ?? [];
@@ -354,6 +358,54 @@ class VehicleDetailSheet extends ConsumerWidget {
                     ),
                   ],
                 ),
+                if (isBoss) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        final String sourceType = reservePhotoUrls.isNotEmpty ? 'reserve' : 'inspection';
+                        final String sourceId = matchingInspections.isNotEmpty
+                            ? matchingInspections.first.id
+                            : (reservePhotoUrls.isNotEmpty ? vehicle.id : '');
+
+                        if (sourceId.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Aucune inspection trouvée pour ce véhicule. Inspectez-le d\'abord.'),
+                              backgroundColor: AppColors.warning,
+                            ),
+                          );
+                          return;
+                        }
+
+                        Navigator.of(context).pop();
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => GeneratePvScreen(
+                              vehicle: vehicle,
+                              sourceType: sourceType,
+                              sourceId: sourceId,
+                              photoUrls: displayPhotoUrls,
+                              initialKm: matchingInspections.isNotEmpty ? matchingInspections.first.km : null,
+                            ),
+                          ),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1E3A8A),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      icon: const Icon(LucideIcons.fileCheck, size: 18),
+                      label: const Text(
+                        'Générer le PV d\'Expertise',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

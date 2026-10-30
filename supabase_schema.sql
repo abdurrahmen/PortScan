@@ -599,8 +599,67 @@ CREATE POLICY "auth_delete_photos" ON storage.objects
     bucket_id = 'inspection-photos'
   );
 
+-- 9. PV d'Expertise & Vehicle Model Specs
+
+-- Owner of the vehicle (extracted from the Bill of Lading)
+ALTER TABLE public.vehicles            ADD COLUMN IF NOT EXISTS owner_name TEXT;
+-- Colour on both capture tables
+ALTER TABLE public.inspections         ADD COLUMN IF NOT EXISTS color TEXT;
+ALTER TABLE public.reserve_inspections ADD COLUMN IF NOT EXISTS color TEXT;
+
+-- Fiches modèles: technical values entered once per model
+CREATE TABLE IF NOT EXISTS public.vehicle_model_specs (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id  UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,                        -- e.g. "KIA K5 2024"
+  aliases     TEXT[] NOT NULL DEFAULT '{}',         -- normalised model strings that auto-select this fiche
+  specs       JSONB NOT NULL DEFAULT '{}'::jsonb,   -- the 25 keys of kPvSpecFields
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (company_id, name)
+);
+
+-- Generated PVs (the snapshot is the official record of what was printed)
+CREATE TABLE IF NOT EXISTS public.pv_reports (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id     UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  source_type    TEXT NOT NULL CHECK (source_type IN ('inspection','reserve')),
+  source_id      UUID NOT NULL,                     -- inspections.id or reserve_inspections.id (polymorphic, no FK)
+  vin            TEXT,
+  pv_number      TEXT NOT NULL,
+  model_spec_id  UUID REFERENCES public.vehicle_model_specs(id) ON DELETE SET NULL,
+  fields         JSONB NOT NULL,                    -- every value as sent. Blank stays blank, never "//"
+  photos         JSONB NOT NULL DEFAULT '{}'::jsonb,-- slot -> {path, rotation} actually used
+  pdf_path       TEXT,                              -- {company_id}/{id}.pdf in bucket pv-reports
+  generated_by   UUID REFERENCES public.members(id),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (company_id, pv_number),
+  UNIQUE (company_id, source_type, source_id)
+);
+CREATE INDEX IF NOT EXISTS pv_reports_company_created_idx ON public.pv_reports (company_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS pv_reports_company_vin_idx     ON public.pv_reports (company_id, vin);
+
+-- RLS
+ALTER TABLE public.vehicle_model_specs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS vehicle_model_specs_mvp_all ON public.vehicle_model_specs;
+CREATE POLICY vehicle_model_specs_mvp_all ON public.vehicle_model_specs
+  FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+ALTER TABLE public.pv_reports ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS pv_reports_read ON public.pv_reports;
+CREATE POLICY pv_reports_read ON public.pv_reports FOR SELECT TO authenticated USING (true);
+-- No INSERT/UPDATE/DELETE policy on purpose: only the report service (service-role key) writes PVs.
+
+-- Private bucket for the generated PDFs (the app reads them through short-lived signed URLs)
+INSERT INTO storage.buckets (id, name, public) VALUES ('pv-reports', 'pv-reports', false)
+  ON CONFLICT (id) DO NOTHING;
+DROP POLICY IF EXISTS pv_reports_objects_read ON storage.objects;
+CREATE POLICY pv_reports_objects_read ON storage.objects
+  FOR SELECT TO authenticated USING (bucket_id = 'pv-reports');
+
 -- ============================================================
 -- PortScan schema applied successfully.
 -- Run this file again at any time to re-apply safely.
--- Last updated: 2026-06-29
+-- Last updated: 2026-10-30
 -- ============================================================

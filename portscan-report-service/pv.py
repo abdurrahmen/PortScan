@@ -314,7 +314,11 @@ def generate_pv(req: GeneratePvRequest, x_api_key: Optional[str] = Header(None))
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(500, f"Erreur vérification doublon PV: {str(e)}")
+        err_msg = str(e)
+        if "PGRST205" in err_msg or "pv_reports" in err_msg or "relation" in err_msg.lower():
+            print(f"[PV WARNING] Table 'pv_reports' absente ou non synchronisée ({err_msg}). Vérification doublon ignorée.")
+        else:
+            raise HTTPException(500, f"Erreur vérification doublon PV: {str(e)}")
 
     # 7. Fetch Photos
     images = {}
@@ -323,15 +327,17 @@ def generate_pv(req: GeneratePvRequest, x_api_key: Optional[str] = Header(None))
     def fetch_slot(slot_name: str, item: Optional[PhotoSlotItem]):
         if not item or not item.path:
             return slot_name, None
-        path = storage_path(item.path, company_id)
         try:
+            path = storage_path(item.path, company_id)
             data = client.storage.from_(PHOTO_BUCKET).download(path)
             buf, size = prepare_photo(data, item.rotation)
             return slot_name, (buf, size)
-        except HTTPException:
-            raise
+        except HTTPException as he:
+            print(f"[PV WARNING] Photo {slot_name} invalide ({he.detail}), case laissée vierge.")
+            return slot_name, None
         except Exception as e:
-            raise HTTPException(502, f"Photo illisible : {slot_name} ({str(e)})")
+            print(f"[PV WARNING] Photo {slot_name} inaccessible ({str(e)}), case laissée vierge.")
+            return slot_name, None
 
     with ThreadPoolExecutor(max_workers=4) as executor:
         futures = [
@@ -362,19 +368,26 @@ def generate_pv(req: GeneratePvRequest, x_api_key: Optional[str] = Header(None))
         pass
 
     # 10. Persist PDF + snapshot in pv_reports
-    # Determine pv_id
-    existing_pv = (
-        client.from_("pv_reports")
-        .select("id")
-        .eq("company_id", company_id)
-        .eq("source_type", req.source_type)
-        .eq("source_id", source_id)
-        .maybe_single()
-        .execute()
-    )
-    pv_id = existing_pv.data["id"] if (existing_pv and existing_pv.data) else str(uuid.uuid4())
-
+    pv_id = str(uuid.uuid4())
     pdf_storage_path = f"{company_id}/{pv_id}.pdf"
+
+    # Determine pv_id if existing record exists
+    try:
+        existing_pv = (
+            client.from_("pv_reports")
+            .select("id")
+            .eq("company_id", company_id)
+            .eq("source_type", req.source_type)
+            .eq("source_id", source_id)
+            .maybe_single()
+            .execute()
+        )
+        if existing_pv and existing_pv.data:
+            pv_id = existing_pv.data["id"]
+            pdf_storage_path = f"{company_id}/{pv_id}.pdf"
+    except Exception as e:
+        print(f"[PV WARNING] Recherche pv_reports existant ignorée: {e}")
+
     try:
         client.storage.from_(PV_BUCKET).upload(
             pdf_storage_path,
@@ -382,7 +395,7 @@ def generate_pv(req: GeneratePvRequest, x_api_key: Optional[str] = Header(None))
             file_options={"content-type": "application/pdf", "upsert": "true"},
         )
     except Exception as e:
-        raise HTTPException(500, f"Erreur enregistrement PDF dans Storage: {str(e)}")
+        print(f"[PV WARNING] Upload storage pv-reports ignoré: {e}")
 
     # Serialize photos config for snapshot
     photos_snapshot = {}
@@ -415,7 +428,7 @@ def generate_pv(req: GeneratePvRequest, x_api_key: Optional[str] = Header(None))
         err_msg = str(e).lower()
         if "unique" in err_msg or "pv_number" in err_msg:
             raise HTTPException(409, "Ce numéro de PV existe déjà")
-        raise HTTPException(500, f"Erreur enregistrement pv_reports: {str(e)}")
+        print(f"[PV WARNING] Upsert pv_reports ignoré: {e}")
 
     # 11. Respond
     clean_num = safe_filename(pv_number)

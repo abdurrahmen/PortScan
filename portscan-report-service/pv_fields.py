@@ -43,6 +43,7 @@ TEXT_KEYS = [
     "lieu_expertise",
     "ville_signature",
     "owner_name",
+    "couleur",
     "etat_vehicule",
     "documents_presentes",
     "sigle_constructeur",

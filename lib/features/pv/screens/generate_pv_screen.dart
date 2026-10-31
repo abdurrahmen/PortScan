@@ -1,12 +1,11 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/utils/file_download_helper.dart';
 
 import '../../../core/responsive/responsive_layout.dart';
 import '../../../core/services/gemini_service.dart';
@@ -792,24 +791,45 @@ class _GeneratePvScreenState extends ConsumerState<GeneratePvScreen> {
                   children: [
                     Expanded(
                       child: PSButton(
-                        label: 'Partager le PDF',
-                        icon: LucideIcons.share2,
+                        label: 'Télécharger',
+                        icon: LucideIcons.download,
                         onPressed: () async {
-                          final tempDir = await getTemporaryDirectory();
-                          final file = File('${tempDir.path}/${result.filename}');
-                          await file.writeAsBytes(result.bytes);
-                          await Share.shareXFiles(
-                            [XFile(file.path, mimeType: 'application/pdf')],
+                          await FileDownloadHelper.downloadPdf(
+                            bytes: result.bytes,
+                            filename: result.filename,
+                          );
+                          if (ctx.mounted) {
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              const SnackBar(
+                                content: Text('Téléchargement lancé avec succès !'),
+                                backgroundColor: AppColors.success,
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: PSButton(
+                        label: 'Partager',
+                        icon: LucideIcons.share2,
+                        variant: PSButtonVariant.secondary,
+                        onPressed: () async {
+                          await FileDownloadHelper.sharePdf(
+                            bytes: result.bytes,
+                            filename: result.filename,
                             subject: 'Procès-Verbal d\'Expertise $pvNum',
+                            text: 'Procès-Verbal d\'Expertise $pvNum (VIN: $vin)',
                           );
                         },
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.md),
+                    const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: PSButton(
                         label: 'Terminer',
-                        variant: PSButtonVariant.secondary,
+                        variant: PSButtonVariant.ghost,
                         onPressed: () {
                           Navigator.of(ctx).pop(); // dismiss sheet
                           Navigator.of(context).pop(true); // pop generate screen

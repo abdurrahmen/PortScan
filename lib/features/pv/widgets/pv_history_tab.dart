@@ -1,15 +1,13 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/file_download_helper.dart';
 import '../../../core/widgets/highlighted_text.dart';
 import '../../../core/widgets/ps_button.dart';
 import '../../../core/widgets/ps_card.dart';
@@ -43,7 +41,7 @@ class _PvHistoryTabState extends ConsumerState<PvHistoryTab> {
     super.dispose();
   }
 
-  Future<void> _openOrSharePdf(PvReport pv) async {
+  Future<void> _downloadPdf(PvReport pv) async {
     if (pv.pdfPath == null || pv.pdfPath!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Chemin du PDF introuvable pour ce PV.')),
@@ -59,22 +57,63 @@ class _PvHistoryTabState extends ConsumerState<PvHistoryTab> {
       final signedUrl = await repo.getSignedPdfUrl(pv.pdfPath!);
       final res = await http.get(Uri.parse(signedUrl));
       if (res.statusCode != 200) {
-        throw Exception('Impossible de télécharger le fichier (HTTP ${res.statusCode})');
+        throw Exception('Impossible de récupérer le fichier (HTTP ${res.statusCode})');
       }
 
-      final tempDir = await getTemporaryDirectory();
       final cleanName = 'PV_${pv.pvNumber.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}.pdf';
-      final file = File('${tempDir.path}/$cleanName');
-      await file.writeAsBytes(res.bodyBytes);
+      await FileDownloadHelper.downloadPdf(
+        bytes: res.bodyBytes,
+        filename: cleanName,
+      );
 
       if (mounted) {
-        // ignore: deprecated_member_use
-        await Share.shareXFiles(
-          [XFile(file.path)],
-          subject: 'Procès-Verbal d\'Expertise N° ${pv.pvNumber}',
-          text: 'Procès-Verbal d\'Expertise N° ${pv.pvNumber} (VIN: ${pv.vin ?? 'N/A'})',
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Téléchargement lancé avec succès !'),
+            backgroundColor: AppColors.success,
+          ),
         );
       }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur lors du téléchargement : $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingAction = false);
+    }
+  }
+
+  Future<void> _sharePdf(PvReport pv) async {
+    if (pv.pdfPath == null || pv.pdfPath!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chemin du PDF introuvable pour ce PV.')),
+      );
+      return;
+    }
+
+    final repo = ref.read(pvReportRepositoryProvider);
+    if (repo == null) return;
+
+    setState(() => _isLoadingAction = true);
+    try {
+      final signedUrl = await repo.getSignedPdfUrl(pv.pdfPath!);
+      final res = await http.get(Uri.parse(signedUrl));
+      if (res.statusCode != 200) {
+        throw Exception('Impossible de récupérer le fichier (HTTP ${res.statusCode})');
+      }
+
+      final cleanName = 'PV_${pv.pvNumber.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}.pdf';
+      await FileDownloadHelper.sharePdf(
+        bytes: res.bodyBytes,
+        filename: cleanName,
+        subject: 'Procès-Verbal d\'Expertise N° ${pv.pvNumber}',
+        text: 'Procès-Verbal d\'Expertise N° ${pv.pvNumber} (VIN: ${pv.vin ?? 'N/A'})',
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -125,7 +164,8 @@ class _PvHistoryTabState extends ConsumerState<PvHistoryTab> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => _PvDetailSheet(
         pv: pv,
-        onShare: () => _openOrSharePdf(pv),
+        onDownload: () => _downloadPdf(pv),
+        onShare: () => _sharePdf(pv),
         onRegenerate: () {
           Navigator.of(ctx).pop();
           _regeneratePv(pv);
@@ -333,11 +373,19 @@ class _PvHistoryTabState extends ConsumerState<PvHistoryTab> {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 PSButton(
-                  label: 'Partager PDF',
+                  label: 'Télécharger',
+                  variant: PSButtonVariant.primary,
+                  icon: LucideIcons.download,
+                  isSmall: true,
+                  onPressed: () => _downloadPdf(pv),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                PSButton(
+                  label: 'Partager',
                   variant: PSButtonVariant.secondary,
                   icon: LucideIcons.share2,
                   isSmall: true,
-                  onPressed: () => _openOrSharePdf(pv),
+                  onPressed: () => _sharePdf(pv),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 PSButton(
@@ -359,11 +407,13 @@ class _PvHistoryTabState extends ConsumerState<PvHistoryTab> {
 /// Read-only inspection details modal sheet for a generated PV.
 class _PvDetailSheet extends StatelessWidget {
   final PvReport pv;
+  final VoidCallback onDownload;
   final VoidCallback onShare;
   final VoidCallback onRegenerate;
 
   const _PvDetailSheet({
     required this.pv,
+    required this.onDownload,
     required this.onShare,
     required this.onRegenerate,
   });
@@ -477,21 +527,33 @@ class _PvDetailSheet extends StatelessWidget {
                     children: [
                       Expanded(
                         child: PSButton(
-                          label: 'Partager PDF',
-                          icon: LucideIcons.share2,
+                          label: 'Télécharger',
+                          icon: LucideIcons.download,
                           variant: PSButtonVariant.primary,
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            onDownload();
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: PSButton(
+                          label: 'Partager',
+                          icon: LucideIcons.share2,
+                          variant: PSButtonVariant.secondary,
                           onPressed: () {
                             Navigator.of(context).pop();
                             onShare();
                           },
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.md),
+                      const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: PSButton(
                           label: 'Régénérer',
                           icon: LucideIcons.refreshCw,
-                          variant: PSButtonVariant.secondary,
+                          variant: PSButtonVariant.ghost,
                           onPressed: onRegenerate,
                         ),
                       ),

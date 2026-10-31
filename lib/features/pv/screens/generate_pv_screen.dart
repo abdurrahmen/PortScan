@@ -368,6 +368,102 @@ class _GeneratePvScreenState extends ConsumerState<GeneratePvScreen> {
     }
   }
 
+  void _fillWithTestData() {
+    setState(() {
+      final randSuffix = (DateTime.now().millisecondsSinceEpoch % 10000).toString().padLeft(4, '0');
+      _pvNumberCtrl.text = 'PV-${DateTime.now().year}-$randSuffix';
+      _lieuExpertiseCtrl.text = PvInitialDefaults.lieuExpertise;
+      _villeSignatureCtrl.text = PvInitialDefaults.villeSignature;
+
+      _ownerCtrl.text = widget.vehicle.ownerName?.trim().isNotEmpty == true
+          ? widget.vehicle.ownerName!.trim().toUpperCase()
+          : 'BENALI MOHAMED';
+
+      final cleanVin = widget.vehicle.vin.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+      if (cleanVin.length == 17) {
+        _vinCtrl.text = cleanVin;
+      } else if (cleanVin.isNotEmpty) {
+        _vinCtrl.text = cleanVin.padRight(17, 'X');
+      } else {
+        _vinCtrl.text = 'KNAG3412BRA313749';
+      }
+
+      _couleurCtrl.text = _couleurCtrl.text.trim().isNotEmpty
+          ? _couleurCtrl.text.trim().toUpperCase()
+          : (widget.initialColor?.isNotEmpty == true ? widget.initialColor!.toUpperCase() : 'NOIR BRILLANT');
+
+      _kmCtrl.text = _kmCtrl.text.trim().isNotEmpty
+          ? _kmCtrl.text.trim()
+          : (widget.initialKm != null && widget.initialKm! > 0 ? widget.initialKm.toString() : '45210');
+
+      _etatVehicule = 'Occasion';
+      _documentsPresentesCtrl.text = PvInitialDefaults.documentsPresentes;
+      _sigleConstructeurCtrl.text = PvInitialDefaults.sigleConstructeur;
+      _aSubiTransformation = false;
+      _conforme = true;
+      _commentairesCtrl.text = PvInitialDefaults.commentaires;
+
+      final modelName = widget.vehicle.model.trim().isNotEmpty
+          ? widget.vehicle.model.trim().toUpperCase()
+          : 'SPORTAGE 1.6 T-GDI';
+
+      final dummySpecs = <String, String>{
+        'constructeur': 'KIA MOTORS CORPORATION',
+        'marque': 'KIA',
+        'genre': 'VP',
+        'type_commercial': modelName,
+        'carrosserie': 'BREAK / CI',
+        'puissance_cv': '08 CV',
+        'places_assises': '05',
+        'places_debout': '',
+        'essieux_roues': '02 / 04',
+        'roues_motrices': 'AVANT (4X2)',
+        'annee_production': '2023',
+        'longueur': '4.51',
+        'largeur': '1.86',
+        'hauteur': '1.65',
+        'ptac': '2140',
+        'ptra': '3640',
+        'charge_utile': '550',
+        'moteur_type': 'G4FP TURBO',
+        'moteur_genre': 'EN LIGNE (4 CYL)',
+        'nb_cylindres': '04',
+        'cylindree': '1598 CC',
+        'carburant': 'ESSENCE',
+        'alimentation': 'INJECTION DIRECTE',
+        'boite_vitesse': 'BVA',
+        'transmission': 'MECANIQUE / AVANT',
+      };
+
+      for (final field in kPvSpecFields) {
+        final ctrl = _specControllers[field.key];
+        if (ctrl != null) {
+          ctrl.text = dummySpecs[field.key] ?? (field.example.isNotEmpty ? field.example : '//');
+        }
+      }
+
+      // Auto-assign any available inspection photos to empty slots
+      final available = _photoPool.availablePhotos;
+      if (available.isNotEmpty) {
+        var photoIdx = 0;
+        for (final slot in _photoPool.slots.values) {
+          if (slot.selectedPhotoUrl == null || slot.selectedPhotoUrl!.isEmpty) {
+            slot.selectedPhotoUrl = available[photoIdx % available.length].url;
+            photoIdx++;
+          }
+        }
+      }
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Formulaire pré-rempli avec les données de test !'),
+        backgroundColor: AppColors.secondary,
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
   void _showPhotoSlotSelector(String slotKey) {
     final slot = _photoPool.slots[slotKey]!;
 
@@ -752,6 +848,14 @@ class _GeneratePvScreenState extends ConsumerState<GeneratePvScreen> {
       appBar: PSAppBar(
         title: widget.existingPv != null ? 'Régénérer le PV' : 'Générer le PV d\'Expertise',
         actions: [
+          TextButton.icon(
+            icon: const Icon(LucideIcons.flaskConical, size: 16, color: AppColors.secondary),
+            label: Text(
+              'Remplir (Test)',
+              style: AppTypography.label.copyWith(color: AppColors.secondary, fontSize: 13),
+            ),
+            onPressed: _fillWithTestData,
+          ),
           if (_photoPool.availablePhotos.isNotEmpty)
             TextButton.icon(
               icon: _isReadingAiPhotos
@@ -778,6 +882,40 @@ class _GeneratePvScreenState extends ConsumerState<GeneratePvScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Quick Test Auto-Fill Card
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: AppColors.secondaryLight,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
+                    border: Border.all(color: AppColors.secondary.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(LucideIcons.flaskConical, color: AppColors.secondary, size: 20),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Text(
+                          'Mode Test : Remplir automatiquement tous les champs (25 specs + dossier + photos) en 1 clic.',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.secondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      PSButton(
+                        label: 'Remplir (Test)',
+                        variant: PSButtonVariant.secondary,
+                        isSmall: true,
+                        icon: LucideIcons.flaskConical,
+                        onPressed: _fillWithTestData,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.base),
+
                 // Duplicate VIN Banner if detected
                 if (_existingVinPv != null) ...[
                   Container(

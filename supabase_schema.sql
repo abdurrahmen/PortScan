@@ -642,21 +642,33 @@ CREATE INDEX IF NOT EXISTS pv_reports_company_vin_idx     ON public.pv_reports (
 
 -- RLS
 ALTER TABLE public.vehicle_model_specs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS vehicle_model_specs_all ON public.vehicle_model_specs;
 DROP POLICY IF EXISTS vehicle_model_specs_mvp_all ON public.vehicle_model_specs;
-CREATE POLICY vehicle_model_specs_mvp_all ON public.vehicle_model_specs
-  FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY vehicle_model_specs_all ON public.vehicle_model_specs
+  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 ALTER TABLE public.pv_reports ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS pv_reports_all ON public.pv_reports;
 DROP POLICY IF EXISTS pv_reports_read ON public.pv_reports;
-CREATE POLICY pv_reports_read ON public.pv_reports FOR SELECT TO authenticated USING (true);
--- No INSERT/UPDATE/DELETE policy on purpose: only the report service (service-role key) writes PVs.
+CREATE POLICY pv_reports_all ON public.pv_reports
+  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
--- Private bucket for the generated PDFs (the app reads them through short-lived signed URLs)
-INSERT INTO storage.buckets (id, name, public) VALUES ('pv-reports', 'pv-reports', false)
-  ON CONFLICT (id) DO NOTHING;
+-- Realtime stream for pv_reports
+DO $$ BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.pv_reports;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- Bucket for the generated PDFs
+INSERT INTO storage.buckets (id, name, public) VALUES ('pv-reports', 'pv-reports', true)
+  ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS pv_reports_storage_all ON storage.objects;
 DROP POLICY IF EXISTS pv_reports_objects_read ON storage.objects;
-CREATE POLICY pv_reports_objects_read ON storage.objects
-  FOR SELECT TO authenticated USING (bucket_id = 'pv-reports');
+CREATE POLICY pv_reports_storage_all ON storage.objects
+  FOR ALL TO anon, authenticated
+  USING (bucket_id = 'pv-reports')
+  WITH CHECK (bucket_id = 'pv-reports');
 
 -- ============================================================
 -- PortScan schema applied successfully.

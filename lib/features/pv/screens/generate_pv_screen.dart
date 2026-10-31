@@ -728,7 +728,10 @@ class _GeneratePvScreenState extends ConsumerState<GeneratePvScreen> {
         } catch (_) {}
       }
 
-      // 4. Show success bottom sheet
+      // 4. Invalidate PV reports stream so the list updates immediately
+      ref.invalidate(pvReportsStreamProvider);
+
+      // 5. Show success bottom sheet
       if (mounted) {
         _showSuccessSheet(result, pvNum, vin);
       }

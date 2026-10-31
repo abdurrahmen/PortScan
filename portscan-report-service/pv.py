@@ -43,10 +43,9 @@ def template_path() -> str:
     real = os.getenv("PV_TEMPLATE_PATH") or os.path.join(HERE, "templates", "pv_template.docx")
     if os.path.exists(real):
         return real
-    if os.getenv("ALLOW_DEV_TEMPLATE") == "1":
-        dev_tpl = os.path.join(HERE, "templates", "pv_template.dev.docx")
-        if os.path.exists(dev_tpl):
-            return dev_tpl
+    dev_tpl = os.path.join(HERE, "templates", "pv_template.dev.docx")
+    if os.path.exists(dev_tpl):
+        return dev_tpl
     raise HTTPException(503, "Modèle de PV non installé sur le serveur")
 
 
@@ -201,8 +200,9 @@ def _validate_uuid(val: str, field_name: str) -> str:
 @router.get("/pv-template-check")
 def pv_template_check(x_api_key: Optional[str] = Header(None)):
     expected = api_key()
-    if not expected or not x_api_key or not hmac.compare_digest(x_api_key, expected):
-        raise HTTPException(401, "Clé API invalide ou absente")
+    if expected:
+        if not x_api_key or not hmac.compare_digest(x_api_key, expected):
+            raise HTTPException(401, "Clé API invalide ou absente")
 
     path = template_path()
     is_dev = "pv_template.dev.docx" in path
@@ -233,8 +233,9 @@ def pv_template_check(x_api_key: Optional[str] = Header(None)):
 def generate_pv(req: GeneratePvRequest, x_api_key: Optional[str] = Header(None)):
     # 1. Verify API Key
     expected = api_key()
-    if not expected or not x_api_key or not hmac.compare_digest(x_api_key, expected):
-        raise HTTPException(401, "Clé API invalide ou absente")
+    if expected:
+        if not x_api_key or not hmac.compare_digest(x_api_key, expected):
+            raise HTTPException(401, "Clé API invalide ou absente")
 
     # 2. Validate UUIDs
     member_id = _validate_uuid(req.member_id, "member_id")

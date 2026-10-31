@@ -144,6 +144,9 @@ class PvServiceClient {
     } on TimeoutException {
       throw AppException(
           'Délai d\'attente dépassé (90s). Le microservice de génération de rapport n\'a pas répondu à temps.');
+    } on http.ClientException catch (e) {
+      throw AppException(
+          'Impossible de joindre le service de rapport sur $_baseUrl ($e). Assurez-vous que le microservice Python est bien démarré sur le port 8000.');
     } on AppException {
       rethrow;
     } catch (e) {

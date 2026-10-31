@@ -143,12 +143,27 @@ class _PvHistoryTabState extends ConsumerState<PvHistoryTab> {
       loading: () => const Center(
         child: PSLoadingState(message: 'Chargement de l\'historique des PV...'),
       ),
-      error: (err, _) => Center(
-        child: PSErrorState(
-          message: err.toString(),
-          onRetry: () => ref.refresh(pvReportsStreamProvider),
-        ),
-      ),
+      error: (err, _) {
+        final errStr = err.toString();
+        final isTableMissing = errStr.contains('PGRST205') ||
+            errStr.contains('pv_reports') ||
+            errStr.contains('relation');
+        if (isTableMissing) {
+          return const Center(
+            child: PSEmptyState(
+              icon: LucideIcons.fileText,
+              title: 'Aucun PV généré pour le moment',
+              subtitle: 'Les procès-verbaux d\'expertise archivés apparaîtront ici dès leur création.',
+            ),
+          );
+        }
+        return Center(
+          child: PSErrorState(
+            message: err.toString(),
+            onRetry: () => ref.refresh(pvReportsStreamProvider),
+          ),
+        );
+      },
       data: (reports) {
         List<PvReport> filtered = reports;
         if (query.isNotEmpty) {

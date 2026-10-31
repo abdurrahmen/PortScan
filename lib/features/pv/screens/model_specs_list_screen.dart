@@ -246,12 +246,27 @@ class _ModelSpecsListScreenState extends ConsumerState<ModelSpecsListScreen> {
                 loading: () => const Center(
                   child: PSLoadingState(message: 'Chargement des fiches...'),
                 ),
-                error: (err, _) => Center(
-                  child: PSErrorState(
-                    message: err.toString(),
-                    onRetry: () => ref.refresh(vehicleModelSpecsStreamProvider),
-                  ),
-                ),
+                error: (err, _) {
+                  final errStr = err.toString();
+                  final isTableMissing = errStr.contains('PGRST205') ||
+                      errStr.contains('vehicle_model_specs') ||
+                      errStr.contains('relation');
+                  if (isTableMissing) {
+                    return const Center(
+                      child: PSEmptyState(
+                        icon: LucideIcons.layers,
+                        title: 'Aucune fiche modèle pour le moment',
+                        subtitle: 'Créez votre première fiche pour auto-remplir les caractéristiques des PVs.',
+                      ),
+                    );
+                  }
+                  return Center(
+                    child: PSErrorState(
+                      message: err.toString(),
+                      onRetry: () => ref.refresh(vehicleModelSpecsStreamProvider),
+                    ),
+                  );
+                },
                 data: (allFiches) {
                   List<VehicleModelSpec> filtered = allFiches;
                   if (query.isNotEmpty) {

@@ -96,6 +96,7 @@ Automated official 2-page PDF Procès-Verbal d'Expertise (Annexe VII, Mines Alg�
    - Automatic Fiche Modèle matching with alias learning and prompt suggestion.
    - Duplicate VIN detection banner checking previous PVs.
    - Validation ensuring non-empty fields, warning dialog if photos are missing, and download/share bottom sheet upon generation.
+   - **1-Click Test Auto-Fill**: « Remplir (Test) » action in AppBar and top card banner that populates all 25 specs, dossier fields, and auto-assigns photos from pool in 1 click for fast testing.
 4. **PV History Tab (`PvHistoryTab`)**:
    - Embedded in Boss Reports page (`lib/presentation/boss/reports_page.dart`) with top segmented TabBar (`Inspections` | `PV d'Expertise`).
    - Search bar filtering by PV number, VIN, owner name, or model.
@@ -103,3 +104,8 @@ Automated official 2-page PDF Procès-Verbal d'Expertise (Annexe VII, Mines Alg�
    - Action « Partager PDF » downloading signed PDF and sharing via system sheet.
    - Action « Régénérer » opening `GeneratePvScreen` in regeneration mode.
    - Tap on card opens read-only detailed inspection sheet (`_PvDetailSheet`) with full photo snapshot (with rotation), dossier details, conclusions, and 25 technical specs.
+
+### Pending Database Migration (Optional for Persistence)
+If the user has not yet run the SQL statements for `pv_reports` in Supabase:
+- The Python report service runs in resilient mode: PDF generation and download will always succeed and return the generated 2-page document directly to the client.
+- To enable archiving to history and Cloud Storage, run lines 622-660 of `supabase_schema.sql` in the Supabase SQL Editor.

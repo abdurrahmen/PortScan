@@ -26,12 +26,12 @@ PHOTO_BUCKET = "inspection-photos"
 PV_BUCKET = "pv-reports"
 
 def _photo_box_mm():
-    raw = os.getenv("PV_PHOTO_BOX_MM", "82x62")
+    raw = os.getenv("PV_PHOTO_BOX_MM", "88x120")
     try:
         parts = raw.split("x")
         return float(parts[0]), float(parts[1])
     except Exception:
-        return 82.0, 62.0
+        return 88.0, 120.0
 
 PHOTO_BOX_MM = _photo_box_mm()
 MENTION_FONT = os.getenv("PV_MENTION_FONT", "Times New Roman")

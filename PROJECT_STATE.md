@@ -71,8 +71,17 @@ Automated official 2-page PDF Procès-Verbal d'Expertise (Annexe VII, Mines Alg�
   - `GET /pv-template-check`: Health check inspecting template tags and images.
   - `GET /health`: Service liveness check.
 - **Template Status**:
-  - Development template: `templates/pv_template.dev.docx` generated via `scripts/make_dev_template.py` with Algerian emblem, specimen stamp, exact 25 technical fields, and 4 photo slots.
-  - Unit tests: 7 tests passing in `tests/test_pv.py` (`pytest tests/test_pv.py -v`).
+  - Official reference document: `docs/reference/Amine,MCE(1541).pdf`.
+  - Production & Development template: `templates/pv_template.docx` and `templates/pv_template.dev.docx` generated via `scripts/make_official_template.py`, replicating `Amine,MCE(1541).pdf` with pixel precision:
+    - Official Algerian national emblems (left and right).
+    - Centered Arabic state header (`الجمهورية الجزائرية الديمقراطية الشعبية`), `Administration des mines`, and `Annexe VII`.
+    - Exact 14-line technical specifications table layout.
+    - Automated legal strikethrough runs (`A subis / n'a pas subi`, `est conforme / non conforme`).
+    - Conclusions table with borders, `ANNEE DE PRODUCTION`, and highlighted legal warning.
+    - Signatures block with city/date beside the authentic official stamp and signature (`templates/assets/official_stamp.png`).
+    - Page 2: 2x2 grid of 4 distinct framed photos (`chassis`, `exterior`, `km`, `plaque`) with individual borders and separator margins, fitted to 88x120 mm to guarantee strict 2-page pagination without overflow.
+  - Template verification endpoint: `GET /pv-template-check` confirms `real` template with `unknown_tags: []` and `missing_tags: []`.
+  - Unit tests: 7/7 tests passing in `tests/test_pv.py` (`pytest tests/test_pv.py -v`).
   - Production guide for boss: `docs/PV_TEMPLATE_GUIDE_FR.md`.
 - **Environment Variables**:
   - `REPORT_SERVICE_URL`: Base URL (default `http://localhost:8000`).
